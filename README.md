@@ -39,6 +39,10 @@ npm run tauri:dev
 
 Apply `docs/migrations/011_desktop_companion.sql` for Windows device + day-summary sync.
 
+## Payout detail change protection (PD-14376)
+
+When payout bank or account details change, extra confirmation is required and the account owner is notified so unexpected changes are visible quickly.
+
 ## Stack
 
 - Tauri 2 + React 19 + Vite + TypeScript
