@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { StatusCallout, StatusPage } from "../status/StatusPage";
 
 type BuddyRow = {
   id: string;
@@ -68,12 +69,12 @@ export function BuddyView({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="content">
-      <header className="mode-head">
+    <div className="content page-enter">
+      <header className="mode-head compact">
         <div>
           <p className="mode-kicker">Buddy</p>
-          <h1>Accountability</h1>
-          <p className="mode-sub">Same Nova account as mobile — invite a partner and check in from this desk.</p>
+          <h1>Someone in your corner</h1>
+          <p className="mode-sub">Same account as mobile. Invite, then check in from this desk.</p>
         </div>
       </header>
 
@@ -93,7 +94,23 @@ export function BuddyView({ userId }: { userId: string }) {
         Send today’s check-in
       </button>
 
-      {message ? <p className="muted" style={{ marginTop: 12 }}>{message}</p> : null}
+      {message && (message.toLowerCase().includes("not available") || message.toLowerCase().includes("not configured")) ? (
+        <StatusPage
+          kind="cloud"
+          layout="panel"
+          title="Buddy isn’t on this desk yet"
+          body="Invite still works best from mobile. Local focus and limits don’t need a buddy."
+          extra={<p className="status-hint">{message}</p>}
+        />
+      ) : message ? (
+        message.toLowerCase().includes("sent") || message.toLowerCase().includes("saved") ? (
+          <p className="status ok" style={{ marginTop: 12 }}>
+            {message}
+          </p>
+        ) : (
+          <StatusCallout kind="cloud" title={message} />
+        )
+      ) : null}
 
       <ul className="desk-list" style={{ marginTop: 16 }}>
         {rows.length === 0 ? (

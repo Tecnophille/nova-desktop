@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Intention, Task, TaskStatus } from "../../lib/storage";
+import { TeachLoop } from "../delight/TeachLoop";
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   review: "Later",
@@ -19,6 +20,9 @@ export function DeskView({
   onRemoveIntention,
   onStartFocus,
   onAskCoach,
+  nextHint,
+  nextLabel,
+  onDoNext,
 }: {
   tasks: Task[];
   intentions: Intention[];
@@ -30,6 +34,9 @@ export function DeskView({
   onRemoveIntention: (id: string) => void;
   onStartFocus: (title?: string) => void;
   onAskCoach: (prompt?: string) => void;
+  nextHint?: string;
+  nextLabel?: string;
+  onDoNext?: () => void;
 }) {
   const [taskDraft, setTaskDraft] = useState("");
   const [intentDraft, setIntentDraft] = useState("");
@@ -50,19 +57,31 @@ export function DeskView({
   }
 
   return (
-    <div className="desk-layout">
+    <div className="desk-layout page-enter">
       <header className="mode-head">
         <div>
           <p className="mode-kicker">Desk</p>
-          <h1>Take control of the day</h1>
+          <h1>Your list</h1>
           <p className="mode-sub">
-            Capture work, protect intentions, then start a focus block when you’re ready.
+            Add a task. Hit Focus when you’re ready.
+            {nextHint ? ` Next: ${nextHint}` : ""}
           </p>
         </div>
         <div className="mode-actions">
-          <button type="button" className="btn btn-primary" onClick={() => onStartFocus()}>
-            Start focus
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() =>
+              onStartFocus(openTasks[0]?.title ?? openIntentions[0]?.text)
+            }
+          >
+            Focus on first item
           </button>
+          {onDoNext && nextLabel ? (
+            <button type="button" className="btn btn-quiet" onClick={onDoNext}>
+              {nextLabel}
+            </button>
+          ) : null}
           <button
             type="button"
             className="btn btn-quiet"
@@ -72,6 +91,12 @@ export function DeskView({
           </button>
         </div>
       </header>
+
+      {tasks.length === 0 && intentions.length === 0 ? (
+        <div className="empty-teach rise-in">
+          <TeachLoop scene="desk" size="md" caption="Write one task → tap Focus. That’s Desk." />
+        </div>
+      ) : null}
 
       <div className="desk-grid">
         <section className="desk-panel">
@@ -91,7 +116,7 @@ export function DeskView({
             </button>
           </form>
           {tasks.length === 0 ? (
-            <p className="empty">Nothing queued. Add the next concrete action.</p>
+            <p className="empty">Nothing queued. Type one action above.</p>
           ) : (
             <ul className="desk-list">
               {tasks.map((t) => (

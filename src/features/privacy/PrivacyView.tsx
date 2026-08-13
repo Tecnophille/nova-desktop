@@ -1,7 +1,7 @@
 import { enable as enableAutostart, disable as disableAutostart } from "@tauri-apps/plugin-autostart";
 import { useState } from "react";
 import type { PrivacySettings } from "../../lib/native";
-import { setSoundEnabled, soundEnabled } from "../../lib/prefs";
+import { breathEnabled, setBreathEnabled, setSoundEnabled, soundEnabled } from "../../lib/prefs";
 import { syncCategoryAggregates } from "../../lib/sync";
 
 function Toggle({
@@ -42,6 +42,7 @@ export function PrivacyView({
   const [syncOk, setSyncOk] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [soundOn, setSoundOn] = useState(() => soundEnabled());
+  const [breathOn, setBreathOn] = useState(() => breathEnabled());
 
   async function toggle(key: keyof PrivacySettings) {
     if (!privacy) return;
@@ -88,7 +89,15 @@ export function PrivacyView({
   if (!privacy) return <p className="empty">Loading privacy settings…</p>;
 
   return (
-    <div className="content">
+    <div className="privacy-layout page-enter">
+      <header className="mode-head compact">
+        <div>
+          <p className="mode-kicker">Privacy</p>
+          <h1>What stays on this PC</h1>
+          <p className="mode-sub">Capture is local by default. Sync only if you turn it on.</p>
+        </div>
+      </header>
+      <div className="desk-panel">
       <div className="settings-grid">
         <div className="setting-row">
           <div>
@@ -142,6 +151,23 @@ export function PrivacyView({
             }}
           />
         </div>
+        <div className="setting-row">
+          <div>
+            <h3>Breath before focus</h3>
+            <p>Three quiet breaths before a block starts.</p>
+          </div>
+          <Toggle
+            on={breathOn}
+            label="Breath before focus"
+            onToggle={() => {
+              const next = !breathOn;
+              setBreathOn(next);
+              setBreathEnabled(next);
+              onNotify?.(next ? "Breath gate on" : "Breath gate off", next ? "Focus starts after a settle." : "Focus starts immediately.");
+            }}
+          />
+        </div>
+      </div>
       </div>
       <div className="actions" style={{ marginTop: 16 }}>
         <button

@@ -1,6 +1,8 @@
 import type { TodaySummary } from "./native";
 import type { AppLimit, FocusSession, Task } from "./storage";
 import { limitsForContext } from "./limits";
+import { recentLedgerLines } from "./ledger";
+import { voiceLabel } from "./personality";
 
 export type LlmContextPayload = {
   date: string;
@@ -64,7 +66,10 @@ export function assembleDesktopContext(opts: {
       todaySessions,
       active: opts.activeFocus,
     },
-    personality: opts.personality ?? "calm_coach",
-    recentLedger: day?.currentApp ? [`Foreground: ${day.currentApp}`] : [],
+    personality: voiceLabel(opts.personality).toLowerCase() + "_coach",
+    recentLedger: [
+      ...(day?.currentApp ? [`Foreground: ${day.currentApp}`] : []),
+      ...recentLedgerLines(6),
+    ].slice(0, 8),
   };
 }

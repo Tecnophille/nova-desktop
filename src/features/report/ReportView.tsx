@@ -19,13 +19,13 @@ export function ReportView({
   const report = buildWeeklyReport(week, focusMins);
 
   return (
-    <div className="content report-layout">
+    <div className="content report-layout page-enter">
       <header className="mode-head">
         <div>
           <p className="mode-kicker">Weekly report</p>
           <h1>{report.headline}</h1>
           <p className="mode-sub">
-            Retrospective on purpose — secondary to live nudges, same as mobile.
+            A look back — useful, not the main loop. Live reminders and focus still matter more.
           </p>
         </div>
       </header>

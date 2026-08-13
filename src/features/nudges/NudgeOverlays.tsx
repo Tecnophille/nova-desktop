@@ -19,11 +19,13 @@ export function SoftNudgeOverlay({
   return (
     <div className="nudge-layer" role="dialog" aria-modal="true" aria-labelledby="soft-nudge-title">
       <div className="nudge-card soft">
-        <p className="nudge-kicker">Soft nudge · L{nudge.level}</p>
+        <p className="nudge-kicker">
+          Reminder · {nudge.level === 1 ? "heads-up" : nudge.level === 2 ? "at your limit" : "over your limit"}
+        </p>
         <h2 id="soft-nudge-title">{nudge.title}</h2>
         <p>{nudge.body}</p>
         <p className="nudge-meta">
-          {nudge.label} · {nudge.usedMins}/{nudge.softMins} min soft
+          {nudge.label} · {nudge.usedMins} of {nudge.softMins} min today
           {nudge.trigger === "focus_gate" ? " · focus gate" : ""}
         </p>
         <div className="nudge-actions">
@@ -71,7 +73,7 @@ export function HardNudgeOverlay({
   return (
     <div className="nudge-layer hard" role="dialog" aria-modal="true" aria-labelledby="hard-nudge-title">
       <div className="nudge-card hard">
-        <p className="nudge-kicker">Hard boundary</p>
+        <p className="nudge-kicker">Hard boundary · extra friction</p>
         <h2 id="hard-nudge-title">{nudge.title}</h2>
         <p>{nudge.body}</p>
         <p className="nudge-meta">
@@ -79,7 +81,7 @@ export function HardNudgeOverlay({
         </p>
         <div className="nudge-actions">
           <button type="button" className="btn btn-primary" onClick={onStayAway}>
-            Stay with Nova
+            Stay off this app
           </button>
           <button type="button" className="btn btn-quiet" onClick={onFocus}>
             Start focus instead

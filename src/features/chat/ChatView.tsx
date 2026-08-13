@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { streamChat, type ChatMessage } from "../../lib/edge";
+import { voiceLabel } from "../../lib/personality";
+import { TeachLoop } from "../delight/TeachLoop";
 import type { TodaySummary } from "../../lib/native";
 import {
   loadChatHistory,
@@ -13,7 +15,7 @@ const WELCOME: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "I’m Nova on your desk. I see live foreground apps on this PC. Ask for a focus plan, a boundary, or what to do next.",
+    "I’m Nova on this PC. I can see what’s in front of you. Ask “what should I do next?”, for a focus plan, or for a gentle limit.",
   createdAt: new Date().toISOString(),
   source: "local",
 };
@@ -122,23 +124,28 @@ export function ChatView({
   }
 
   const prompts = [
-    "What should I protect next?",
-    "Where did my attention go today?",
-    "Draft a 50-minute focus plan",
+    "What should I do next?",
+    "Suggest a gentle limit",
+    "Give me a 25-minute plan",
   ];
 
   return (
-    <div className="content chat-layout">
+    <div className="content chat-layout page-enter">
       <header className="mode-head compact">
         <div>
-          <p className="mode-kicker">Coach</p>
-          <h1>Talk with Nova</h1>
-          <p className="mode-sub">Uses live desk capture on this PC. Thread stays on this machine.</p>
+          <p className="mode-kicker">Coach · {voiceLabel(personality)}</p>
+          <h1>Ask what to do next</h1>
+          <p className="mode-sub">Nova can see this PC. Tap a chip, or type. Chat stays on this machine.</p>
         </div>
         <button type="button" className="btn btn-quiet btn-small" onClick={clearThread}>
           New chat
         </button>
       </header>
+      {messages.length <= 1 ? (
+        <div className="empty-teach">
+          <TeachLoop scene="coach" size="sm" caption="Ask like a teammate. Nova already knows today’s apps." />
+        </div>
+      ) : null}
       <div className="chat-prompts">
         {prompts.map((p) => (
           <button

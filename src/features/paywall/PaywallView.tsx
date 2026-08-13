@@ -6,54 +6,52 @@ export function PaywallView({
   onBack: () => void;
 }) {
   return (
-    <div className="content paywall-layout">
-      <header className="mode-head">
+    <div className="paywall-layout page-enter">
+      <header className="mode-head compact">
         <div>
-          <p className="mode-kicker">Nova Pro</p>
-          <h1>{isPro ? "You’re on Pro" : "Hard boundaries + full coach"}</h1>
+          <p className="mode-kicker">Plan</p>
+          <h1>{isPro ? "You’re on Pro" : "Free vs Pro"}</h1>
           <p className="mode-sub">
-            Free: tracking + one soft limit. Pro: hard mode, unlimited limits, richer weekly report,
-            focus gates.
+            Free is enough to start. Pro adds hard boundaries and a fuller weekly story — billed on
+            mobile, same account.
           </p>
         </div>
       </header>
 
-      <ul className="paywall-list">
-        <li>
-          <strong>Hard boundaries</strong>
-          <span>High-friction unlock when you opt in — soft never auto-promotes.</span>
-        </li>
-        <li>
-          <strong>Unlimited limits</strong>
-          <span>Per app and category, with schedules and session stretches.</span>
-        </li>
-        <li>
-          <strong>Coach + weekly report</strong>
-          <span>Same Supabase account as mobile — entitlement syncs via RevenueCat webhook.</span>
-        </li>
-      </ul>
+      <div className="plan-compare">
+        <article className={`plan-card ${isPro ? "" : "on"}`}>
+          <p className="rail-label">Free</p>
+          <h2>Start here</h2>
+          <ul>
+            <li>Live capture on this PC</li>
+            <li>One soft reminder</li>
+            <li>Focus, desk, and coach</li>
+          </ul>
+        </article>
+        <article className={`plan-card ${isPro ? "on" : ""}`}>
+          <p className="rail-label">Pro</p>
+          <h2>More friction when you ask</h2>
+          <ul>
+            <li>Hard boundaries (reason to continue)</li>
+            <li>Unlimited limits + schedules</li>
+            <li>Richer weekly report</li>
+          </ul>
+        </article>
+      </div>
 
       {isPro ? (
-        <p className="muted">Entitlement is active on this account. Manage billing in the mobile app or App Store / Play.</p>
+        <p className="muted">Manage billing in the Nova mobile app or App Store / Play.</p>
       ) : (
         <div className="desk-panel">
-          <p>
-            Desktop reads Pro from your Nova subscription. Purchase or restore on the mobile app,
-            then reopen desktop — entitlement syncs automatically.
-          </p>
-          <a
-            className="btn btn-primary"
-            href="https://nova-ai.app"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <p>Buy or restore Pro on mobile. Reopen desktop — entitlement syncs automatically.</p>
+          <a className="btn btn-primary" href="https://nova-ai.app" target="_blank" rel="noreferrer">
             Open Nova mobile
           </a>
         </div>
       )}
 
       <button type="button" className="btn btn-quiet" onClick={onBack}>
-        Back
+        Back to account
       </button>
     </div>
   );

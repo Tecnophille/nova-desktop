@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { magicLinkSchema, signInSchema, signUpSchema } from "../../lib/auth-schemas";
 import { isSupabaseConfigured, supabase } from "../../lib/supabase";
+import { humanizeAuthError, StatusCallout } from "../status/StatusPage";
 
 type Mode = "signin" | "signup" | "magic";
 
@@ -179,7 +180,13 @@ export function AuthScreen() {
             </div>
           ) : null}
 
-          {error ? <p className="status err">{error}</p> : null}
+          {error ? (
+            <StatusCallout
+              kind="auth"
+              title={humanizeAuthError(error).title}
+              body={humanizeAuthError(error).body}
+            />
+          ) : null}
           {info ? <p className="status ok">{info}</p> : null}
 
           <button type="submit" className="btn btn-primary btn-block" disabled={busy}>

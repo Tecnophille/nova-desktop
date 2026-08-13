@@ -4,51 +4,22 @@ import {
   buildInsights,
   energySignal,
 } from "../../lib/insights";
+import type { NextMove } from "../../lib/nextAction";
 import { formatDuration, type TodaySummary, type WeekDay } from "../../lib/native";
 import type { DayBrief } from "../../lib/edge";
 import {
   TODAY_QUESTS,
   allQuestsDone,
-  nextIncompleteQuest,
   questsDoneCount,
   type TodayQuestState,
 } from "../../lib/path";
 import type { AppLimit, Intention, Task } from "../../lib/storage";
+import { HowItWorks } from "../guide/HowItWorks";
 
 function deepShare(summary: TodaySummary | null): number {
   if (!summary || summary.totalMs <= 0) return 0;
   const deep = summary.byCategory.find((c) => c.categoryId === "deep_work")?.durationMs ?? 0;
   return Math.round((deep / summary.totalMs) * 100);
-}
-
-function statusStory(opts: {
-  focusActive: boolean;
-  paused: boolean;
-  remainingSec: number;
-  summary: TodaySummary | null;
-  openTasks: number;
-}): { title: string; detail: string } {
-  if (opts.focusActive) {
-    const m = Math.floor(opts.remainingSec / 60);
-    const s = String(opts.remainingSec % 60).padStart(2, "0");
-    return {
-      title: opts.paused ? "Focus paused" : "Focus is live",
-      detail: `${m}m ${s}s left · Nova still samples this PC in the background`,
-    };
-  }
-  if (opts.summary?.currentApp) {
-    return {
-      title: `Now on ${opts.summary.currentApp}`,
-      detail:
-        opts.summary.totalMs > 0
-          ? `${formatDuration(opts.summary.totalMs)} tracked today · ${opts.openTasks} open tasks`
-          : "Foreground capture is live — totals will fill in as you work",
-    };
-  }
-  return {
-    title: "Listening on this PC",
-    detail: "Switch apps normally. Nova records what is in the foreground.",
-  };
 }
 
 export function NowView({
@@ -64,6 +35,11 @@ export function NowView({
   tasks,
   limits,
   path,
+  nextMove,
+  showHow,
+  onDismissHow,
+  onNextPrimary,
+  onNextSecondary,
   onCompleteQuest,
   onCompleteEvening,
   onCompleteSleep,
@@ -78,6 +54,8 @@ export function NowView({
   onRefreshBrief,
   briefBusy,
   streaks,
+  sessionMins,
+  onProtectDistractor,
 }: {
   summary: TodaySummary | null;
   week: WeekDay[];
@@ -91,6 +69,11 @@ export function NowView({
   tasks: Task[];
   limits: AppLimit[];
   path: TodayQuestState;
+  nextMove: NextMove;
+  showHow: boolean;
+  onDismissHow: () => void;
+  onNextPrimary: () => void;
+  onNextSecondary: () => void;
   onCompleteQuest: (id: "brief" | "boundary" | "focus") => void;
   onCompleteEvening: () => void;
   onCompleteSleep: () => void;
@@ -105,6 +88,8 @@ export function NowView({
   onRefreshBrief: () => void;
   briefBusy: boolean;
   streaks: { focusStreakDays: number; pathStreakDays: number; totalFocusMins: number };
+  sessionMins?: number;
+  onProtectDistractor?: (label: string) => void;
 }) {
   const [draft, setDraft] = useState("");
   const hasSignal = Boolean(summary && summary.totalMs > 0);
@@ -112,28 +97,14 @@ export function NowView({
   const deep = deepShare(summary);
   const maxWeek = Math.max(1, ...week.map((d) => d.totalMs));
   const openTasks = tasks.filter((t) => t.status !== "done").length;
-  const story = statusStory({
-    focusActive,
-    paused: focusPaused,
-    remainingSec,
-    summary,
-    openTasks,
-  });
   const insights = useMemo(() => buildInsights(summary, limits), [summary, limits]);
   const energy = useMemo(() => energySignal(summary), [summary]);
   const afterMs = useMemo(() => afterHoursMs(summary), [summary]);
-  const nextQuest = nextIncompleteQuest(path);
   const doneCount = questsDoneCount(path);
-
-  const headline =
-    brief?.headline ??
-    (focusActive
-      ? "Stay with this block."
-      : hasSignal
-        ? "Protect the next stretch."
-        : firstName
-          ? `${firstName}, your desk is live.`
-          : "Your desk is live.");
+  const openIntentions = intentions.filter((i) => !i.done).slice(0, 4);
+  const hour = new Date().getHours();
+  const showStretch =
+    Boolean(summary?.currentApp && (sessionMins ?? 0) >= 3) && nextMove.id !== "limit-stretch";
 
   function submitIntention(e: FormEvent) {
     e.preventDefault();
@@ -141,18 +112,23 @@ export function NowView({
     setDraft("");
   }
 
-  const openIntentions = intentions.filter((i) => !i.done).slice(0, 4);
-  const hour = new Date().getHours();
+  const liveLine = focusActive
+    ? `${focusPaused ? "Paused" : "Focus live"} · ${Math.floor(remainingSec / 60)}m left`
+    : summary?.currentApp
+      ? `On ${summary.currentApp}${hasSignal ? ` · ${formatDuration(summary.totalMs)} today · ${focusTodayCount} focus blocks` : ""}`
+      : "Listening on this PC — just use your apps.";
 
   return (
-    <div className="now-frame">
+    <div className="now-frame page-enter">
       <section className="now">
-        <p className="now-kicker">Attention OS · Desktop</p>
+        <p className="now-kicker">{firstName ? `${firstName} · today` : "Today on this PC"}</p>
 
-        <div className="day-arc" aria-label="Day arc">
+        {showHow ? <HowItWorks onDismiss={onDismissHow} /> : null}
+
+        <div className="day-arc" aria-label="Day loop: note, limit, focus, evening, sleep">
           {(
             [
-              ["brief", path.briefDone, "Brief"],
+              ["brief", path.briefDone, "Note"],
               ["boundary", path.boundaryDone, "Limit"],
               ["focus", path.focusDone, "Focus"],
               ["evening", path.eveningDone, "Evening"],
@@ -162,7 +138,29 @@ export function NowView({
             <button
               key={id}
               type="button"
-              className={`day-arc-step ${done ? "done" : ""}`}
+              className={`day-arc-step ${done ? "done" : ""} ${
+                !done &&
+                (
+                  (id === "brief" && !path.briefDone) ||
+                  (id === "boundary" && path.briefDone && !path.boundaryDone) ||
+                  (id === "focus" && path.briefDone && path.boundaryDone && !path.focusDone) ||
+                  (id === "evening" && path.briefDone && path.boundaryDone && path.focusDone && !path.eveningDone) ||
+                  (id === "sleep" && path.eveningDone && !path.sleepDone)
+                )
+                  ? "next"
+                  : ""
+              }`}
+              title={
+                id === "brief"
+                  ? "Today’s note"
+                  : id === "boundary"
+                    ? "One limit"
+                    : id === "focus"
+                      ? "One focus block"
+                      : id === "evening"
+                        ? "Wind down"
+                        : "Sleep silence"
+              }
               onClick={() => {
                 if (id === "brief") onCompleteQuest("brief");
                 else if (id === "boundary") onOpenLimits();
@@ -177,73 +175,82 @@ export function NowView({
           ))}
         </div>
 
-        <div className="now-status" role="status">
-          <strong>{story.title}</strong>
-          <span>{story.detail}</span>
-        </div>
+        <p className="now-status-line">{liveLine}</p>
+
+        <article className="next-card">
+          <p className="rail-label">{nextMove.kicker}</p>
+          <h1 className="now-headline">{nextMove.title}</h1>
+          <p className="now-fact">{nextMove.why}</p>
+          <div className="now-cta">
+            <button type="button" className="btn btn-primary" onClick={onNextPrimary}>
+              {nextMove.primary}
+            </button>
+            {nextMove.secondaryLabel ? (
+              <button type="button" className="btn btn-quiet" onClick={onNextSecondary}>
+                {nextMove.secondaryLabel}
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-quiet" onClick={onOpenCoach}>
+              Ask Nova
+            </button>
+          </div>
+        </article>
+
+        {showStretch && summary?.currentApp ? (
+          <div className="stretch-card">
+            <div>
+              <p className="rail-label">This stretch</p>
+              <strong>
+                {sessionMins}m on {summary.currentApp}
+              </strong>
+              <p className="muted">Same app, continuously. Limit it or protect a focus block.</p>
+            </div>
+            <div className="now-cta" style={{ marginTop: 0 }}>
+              <button type="button" className="btn btn-quiet btn-small" onClick={onStartFocus}>
+                Start focus
+              </button>
+              {onProtectDistractor ? (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-small"
+                  onClick={() => onProtectDistractor(summary.currentApp!)}
+                >
+                  Limit this app
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         {(streaks.focusStreakDays > 0 || streaks.pathStreakDays > 0) && (
           <div className="streak-row">
             {streaks.focusStreakDays > 0 ? (
               <button type="button" className="streak-chip pressable" onClick={onOpenFocus}>
-                <i /> {streaks.focusStreakDays}d focus streak
+                <i /> {streaks.focusStreakDays}d focus
               </button>
             ) : null}
             {streaks.pathStreakDays > 0 ? (
               <span className="streak-chip soft">
-                <i /> {streaks.pathStreakDays}d path streak
+                <i /> {streaks.pathStreakDays}d day loop
               </span>
             ) : null}
             <span className="streak-chip soft">{streaks.totalFocusMins}m lifetime focus</span>
           </div>
         )}
 
-        <h1 className="now-headline">{headline}</h1>
-        <p className="now-fact">
-          {hasSignal
-            ? `${formatDuration(summary!.totalMs)} on this desk · ~${deep}% deep work · ${focusTodayCount} focus blocks`
-            : "Use your apps as usual — real attention appears here."}
-        </p>
-
-        <div className="path-card">
+        <div className="path-card compact">
           <div className="path-card-head">
-            <strong>Today’s path</strong>
+            <strong>Day loop</strong>
             <span>
               {doneCount}/3
-              {allQuestsDone(path) ? " · complete" : ""}
+              {allQuestsDone(path) ? " · done" : ""}
             </span>
           </div>
-          {allQuestsDone(path) ? (
-            <p className="muted">Path complete — protect evening when you’re ready.</p>
-          ) : nextQuest ? (
-            <div className="path-next">
-              <div>
-                <strong>{nextQuest.title}</strong>
-                <p>{nextQuest.body}</p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                onClick={() => {
-                  if (nextQuest.id === "brief") {
-                    onRefreshBrief();
-                    onCompleteQuest("brief");
-                  } else if (nextQuest.id === "boundary") onOpenLimits();
-                  else onStartFocus();
-                }}
-              >
-                {nextQuest.actionLabel}
-              </button>
-            </div>
-          ) : null}
+          <p className="muted path-explain">Note → limit → focus. Evening and sleep are optional.</p>
           <div className="path-quests">
             {TODAY_QUESTS.map((q) => {
               const done =
-                q.id === "brief"
-                  ? path.briefDone
-                  : q.id === "boundary"
-                    ? path.boundaryDone
-                    : path.focusDone;
+                q.id === "brief" ? path.briefDone : q.id === "boundary" ? path.boundaryDone : path.focusDone;
               return (
                 <span key={q.id} className={done ? "done" : ""}>
                   {done ? "✓" : "○"} {q.title}
@@ -253,27 +260,6 @@ export function NowView({
           </div>
         </div>
 
-        <div className="now-cta">
-          {focusActive ? (
-            <button type="button" className="btn btn-primary" onClick={onOpenFocus}>
-              Open focus timer
-            </button>
-          ) : (
-            <button type="button" className="btn btn-primary" onClick={onStartFocus}>
-              Start 25m focus
-            </button>
-          )}
-          <button type="button" className="btn btn-quiet" onClick={onOpenLimits}>
-            Limits
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onOpenDesk}>
-            Desk
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onOpenCoach}>
-            Ask Nova
-          </button>
-        </div>
-
         <div className="insight-row">
           {insights.map((ins) => (
             <button
@@ -281,6 +267,10 @@ export function NowView({
               type="button"
               className={`insight-card ${ins.tone}`}
               onClick={() => {
+                if (ins.id === "top-distractor" && onProtectDistractor && ins.actionLabel !== "Review limits") {
+                  onProtectDistractor(ins.title);
+                  return;
+                }
                 if (ins.action === "limits") onOpenLimits();
                 else if (ins.action === "focus") onStartFocus();
                 else if (ins.action === "coach") onOpenCoach();
@@ -291,17 +281,19 @@ export function NowView({
               <strong>{ins.metricValue}</strong>
               <span>{ins.title}</span>
               <p>{ins.body}</p>
+              {ins.actionLabel ? <em className="insight-action">{ins.actionLabel}</em> : null}
             </button>
           ))}
         </div>
 
         <aside className="now-note">
           <div className="now-note-head">
-            <p className="now-note-label">{hour >= 17 ? "Evening note" : "Nova’s note"}</p>
+            <p className="now-note-label">{hour >= 17 ? "Evening note" : "Today’s note"}</p>
             <button type="button" className="linkish" onClick={onRefreshBrief} disabled={briefBusy}>
-              {briefBusy ? "Refreshing…" : "Refresh"}
+              {briefBusy ? "Writing…" : "Refresh"}
             </button>
           </div>
+          {brief?.headline ? <p className="note-headline">{brief.headline}</p> : null}
           {brief?.bullets?.length ? (
             <ul>
               {brief.bullets.slice(0, 3).map((b) => (
@@ -311,13 +303,13 @@ export function NowView({
           ) : (
             <p className="muted">
               {hasSignal
-                ? "Pull a fresh coach note anytime — it uses today’s live capture."
-                : "After a little capture, Nova can summarize what deserves protection."}
+                ? "Refresh to get a short coach note from today’s capture."
+                : "After a little use, Nova can say what deserves protection."}
             </p>
           )}
           {hour >= 17 && !path.eveningDone ? (
             <button type="button" className="btn btn-quiet btn-small" onClick={onCompleteEvening}>
-              Mark evening wind-down
+              Mark evening done
             </button>
           ) : null}
         </aside>
@@ -325,27 +317,27 @@ export function NowView({
 
       <aside className="now-rail">
         <div className="rail-card">
-          <p className="rail-label">At a glance</p>
+          <p className="rail-label">On this PC</p>
           <div className="rail-metrics">
             <div>
               <strong>{formatDuration(summary?.totalMs ?? 0)}</strong>
-              <span>Tracked</span>
+              <span>Time today</span>
             </div>
             <div>
               <strong>{deep}%</strong>
-              <span>Deep</span>
+              <span>Deep work</span>
             </div>
             <div>
-              <strong>{limits.filter((l) => l.enabled).length}</strong>
-              <span>Limits</span>
+              <strong>{openTasks}</strong>
+              <span>Open tasks</span>
             </div>
           </div>
           {summary?.currentApp ? (
             <p className="rail-now">
-              Foreground · <em>{summary.currentApp}</em>
+              Now · <em>{summary.currentApp}</em>
             </p>
           ) : (
-            <p className="rail-now muted">Waiting for foreground activity</p>
+            <p className="rail-now muted">Waiting for an app to come to the front</p>
           )}
         </div>
 
@@ -359,7 +351,7 @@ export function NowView({
           <div className="rail-card warn">
             <p className="rail-label">After hours</p>
             <p className="rail-copy">
-              ~{formatDuration(afterMs)} of evening spill patterns. Protect sleep silence in Limits.
+              ~{formatDuration(afterMs)} of evening spill. Sleep silence keeps nudges quiet overnight.
             </p>
             <button type="button" className="btn btn-quiet btn-small" onClick={onCompleteSleep}>
               Protect tonight
@@ -380,17 +372,17 @@ export function NowView({
             ))}
           </div>
           <button type="button" className="linkish" onClick={onOpenReport}>
-            Open weekly report →
+            Weekly report →
           </button>
         </div>
 
         <div className="rail-card">
-          <p className="rail-label">Intentions</p>
+          <p className="rail-label">Protect today</p>
           <form className="intent-form" onSubmit={submitIntention}>
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="One thing to protect…"
+              placeholder="One thing that matters…"
               aria-label="Add intention"
             />
             <button type="submit" className="btn btn-primary btn-small" disabled={!draft.trim()}>
@@ -398,7 +390,13 @@ export function NowView({
             </button>
           </form>
           {openIntentions.length === 0 ? (
-            <p className="rail-copy muted">No open intentions — add one or open Desk.</p>
+            <p className="rail-copy muted">
+              Name one thing, then start focus. Or{" "}
+              <button type="button" className="linkish" onClick={onOpenDesk}>
+                open Desk
+              </button>
+              .
+            </p>
           ) : (
             <ul className="intent-list">
               {openIntentions.map((i) => (
@@ -414,12 +412,21 @@ export function NowView({
 
         {hasSignal && summary ? (
           <div className="rail-card">
-            <p className="rail-label">Top apps today</p>
+            <p className="rail-label">Where time went</p>
             <div className="now-quiet-list dense">
               {summary.byApp.slice(0, 5).map((row) => (
                 <div key={row.appKey} className="now-quiet-row">
                   <span>{row.displayName}</span>
                   <span>{formatDuration(row.durationMs)}</span>
+                  {onProtectDistractor ? (
+                    <button
+                      type="button"
+                      className="linkish"
+                      onClick={() => onProtectDistractor(row.displayName)}
+                    >
+                      Limit
+                    </button>
+                  ) : null}
                 </div>
               ))}
             </div>

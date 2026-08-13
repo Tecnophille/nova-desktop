@@ -19,8 +19,8 @@ export function buildInsights(summary: TodaySummary | null, limits: AppLimit[]):
     return [
       {
         id: "empty",
-        title: "Listening for signal",
-        body: "Use this PC as usual — Nova will show where attention goes.",
+        title: "Waiting for activity",
+        body: "Use this PC as usual. After a few minutes, Nova will show where time went.",
         metricLabel: "Today",
         metricValue: "0m",
         action: null,

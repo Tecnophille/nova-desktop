@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ProgressRing } from "../../components/ProgressRing";
+import { isLikelyDistractor } from "../../lib/protect";
 import type { FocusSession } from "../../lib/storage";
+import { TeachLoop } from "../delight/TeachLoop";
 
 function fmt(sec: number) {
   const m = Math.floor(sec / 60);
@@ -21,6 +23,8 @@ export function FocusView({
   paused,
   history,
   streakDays,
+  currentApp,
+  protecting,
   onStart,
   onStop,
   onTogglePause,
@@ -32,6 +36,8 @@ export function FocusView({
   paused: boolean;
   history: FocusSession[];
   streakDays: number;
+  currentApp?: string | null;
+  protecting?: string | null;
   onStart: (mins: number, title?: string) => void;
   onStop: (completed: boolean) => void;
   onTogglePause: () => void;
@@ -39,8 +45,14 @@ export function FocusView({
   onRename: (title: string) => void;
 }) {
   const [customMin, setCustomMin] = useState("25");
-  const [title, setTitle] = useState("Focus block");
+  const [title, setTitle] = useState(protecting || "Focus block");
   const [picked, setPicked] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!active && protecting) setTitle(protecting);
+  }, [protecting, active]);
+  const previewMins = picked ?? Math.min(180, Math.max(1, Number(customMin) || 25));
+  const pulling = Boolean(active && currentApp && isLikelyDistractor(currentApp));
 
   const todayKey = (() => {
     const d = new Date();
@@ -58,15 +70,17 @@ export function FocusView({
   }
 
   return (
-    <div className="focus-layout">
+    <div className="focus-layout page-enter">
       <header className="mode-head compact">
         <div>
           <p className="mode-kicker">Focus</p>
-          <h1>{active ? (paused ? "Paused" : "In a protected block") : "Protect a stretch"}</h1>
+          <h1>{active ? (paused ? "Paused" : "In a quiet block") : "Quiet time"}</h1>
           <p className="mode-sub">
             {active
-              ? "Breathe with the ring. Pause, extend, or complete when you’re ready."
-              : "Pick a length, name the work — Nova listens quietly in the background."}
+              ? "Stay with the ring. Pause, add time, or complete when you’re done."
+              : protecting
+                ? `Protect “${protecting}” — pick how long. Nova keeps listening in the background.`
+                : "Pick how long. Name the work. That’s the whole page."}
           </p>
         </div>
         <div className="focus-today-pill interactive-pill">
@@ -88,9 +102,22 @@ export function FocusView({
             sub={paused ? "Paused" : active.title}
           />
         ) : (
-          <div className="focus-clock idle-pulse">25:00</div>
+          <div className="focus-clock idle-pulse">
+            {String(previewMins).padStart(2, "0")}:00
+          </div>
         )}
-        {!active ? <p className="hint">Choose how long to protect</p> : null}
+        {!active ? (
+          <div className="focus-idle-teach">
+            <TeachLoop scene="focus" size="sm" caption="A block is just a timer + a name." />
+            <p className="hint">Choose how long</p>
+          </div>
+        ) : null}
+        {active && currentApp ? (
+          <p className={`focus-fg ${pulling ? "warn" : ""}`}>
+            Foreground · <em>{currentApp}</em>
+            {pulling ? " — this looks like a pull. Pause if you need to reset." : ""}
+          </p>
+        ) : null}
 
         <div className="actions center">
           {active ? (
@@ -158,7 +185,11 @@ export function FocusView({
               </label>
               <label>
                 What are you protecting?
-                <input value={title} onChange={(e) => setTitle(e.target.value)} />
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Write the brief"
+                />
               </label>
               <button type="submit" className="btn btn-primary pressable">
                 Start custom block

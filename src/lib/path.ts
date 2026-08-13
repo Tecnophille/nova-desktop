@@ -23,23 +23,23 @@ export type TodayQuestDef = {
 export const TODAY_QUESTS: TodayQuestDef[] = [
   {
     id: "brief",
-    title: "Read your brief",
-    body: "One clear headline for the day.",
-    actionLabel: "Mark brief read",
-    doneLabel: "Brief done",
+    title: "Today’s note",
+    body: "One headline from what this PC actually did.",
+    actionLabel: "Get the note",
+    doneLabel: "Note done",
   },
   {
     id: "boundary",
-    title: "Set one boundary",
-    body: "Pick a distractor and put a soft (or hard) limit on it.",
-    actionLabel: "Open limits",
+    title: "One limit",
+    body: "Pick an app that steals time. Nova taps you — it doesn’t lock you.",
+    actionLabel: "Set a limit",
     doneLabel: "Limit set",
   },
   {
     id: "focus",
     title: "One focus block",
-    body: "At least 25 quiet minutes away from distractions.",
-    actionLabel: "Start focus",
+    body: "25 quiet minutes on one thing.",
+    actionLabel: "Start 25 minutes",
     doneLabel: "Focus done",
   },
 ];
