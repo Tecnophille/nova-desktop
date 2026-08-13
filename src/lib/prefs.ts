@@ -41,10 +41,21 @@ export function dismissHowItWorks(): void {
   localStorage.setItem(HOW_KEY, "1");
 }
 
+const TITLE_PROMPT_KEY = "nova.desktop.title_prompt.v1";
+
+export function titlePromptDismissed(): boolean {
+  return localStorage.getItem(TITLE_PROMPT_KEY) === "1";
+}
+
+export function dismissTitlePrompt(): void {
+  localStorage.setItem(TITLE_PROMPT_KEY, "1");
+}
+
 export const DAILY_TIPS = [
-  "Protect one 25m block before noon — soft limits work better after a win.",
-  "Name one intention, then start focus. Nova handles the rest of the noise.",
-  "If browsers climb, set a soft limit before hard mode. Soft never auto-promotes.",
-  "Evening spill is normal. Mark sleep silence so nudges stay quiet overnight.",
+  "Protect one 25m focus before noon — soft limits work better after a win.",
+  "Name one intention, then start focus. Watch handles the rest of the noise.",
+  "If browsers climb, set a soft limit first. Hard stays on top — it never closes the app.",
+  "Evening spill is normal. Mark sleep silence so limits stay quiet overnight.",
   "Ask Coach what to protect next — it sees live apps on this desk.",
+  "Chrome is one bucket until titles are on. YouTube vs Docs stays on this PC.",
 ];

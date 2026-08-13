@@ -79,8 +79,8 @@ export function FocusView({
             {active
               ? "Stay with the ring. Pause, add time, or complete when you’re done."
               : protecting
-                ? `Protect “${protecting}” — pick how long. Nova keeps listening in the background.`
-                : "Pick how long. Name the work. That’s the whole page."}
+                ? `Protect “${protecting}” — pick how long. Nova still watches this PC.`
+                : "Protect a stretch. Recap what pulled you. Limit it while it’s fresh."}
           </p>
         </div>
         <div className="focus-today-pill interactive-pill">
@@ -108,7 +108,7 @@ export function FocusView({
         )}
         {!active ? (
           <div className="focus-idle-teach">
-            <TeachLoop scene="focus" size="sm" caption="A block is just a timer + a name." />
+            <TeachLoop scene="focus" size="sm" caption="Recap → recover → limit. That’s the signature." />
             <p className="hint">Choose how long</p>
           </div>
         ) : null}

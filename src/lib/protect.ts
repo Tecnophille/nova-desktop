@@ -29,8 +29,21 @@ const DISTRACTOR_WORDS = [
 export function inferLimitFromLabel(raw: string): LimitKey {
   const s = (raw || "").toLowerCase();
 
-  for (const p of APP_PRESETS) {
-    if (s.includes(p.target) || s.includes(p.label.toLowerCase())) {
+  const extra: Array<{ match: string; target: string; label: string; softDailyMins: number }> = [
+    { match: "clickup", target: "clickup", label: "ClickUp", softDailyMins: 90 },
+    { match: "whatsapp", target: "whatsapp", label: "WhatsApp", softDailyMins: 45 },
+    { match: "slack", target: "slack", label: "Slack", softDailyMins: 90 },
+    { match: "teams", target: "teams", label: "Teams", softDailyMins: 90 },
+    { match: "notion", target: "notion", label: "Notion", softDailyMins: 90 },
+    { match: "figma", target: "figma", label: "Figma", softDailyMins: 90 },
+    { match: "cursor", target: "cursor", label: "Cursor", softDailyMins: 240 },
+    { match: "code", target: "code", label: "VS Code", softDailyMins: 240 },
+    { match: "explorer", target: "explorer", label: "File Explorer", softDailyMins: 60 },
+    { match: "youtube", target: "youtube", label: "YouTube", softDailyMins: 45 },
+  ];
+  for (const p of [...APP_PRESETS, ...extra]) {
+    const extraMatch = "match" in p && typeof p.match === "string" ? p.match : "";
+    if (s.includes(p.target) || s.includes(p.label.toLowerCase()) || (extraMatch && s.includes(extraMatch))) {
       return { kind: "app", target: p.target, label: p.label, softDailyMins: p.softDailyMins };
     }
   }
@@ -68,6 +81,31 @@ export function isLikelyDistractor(label: string | null | undefined): boolean {
 
 export function recapPullIsDistracting(pull: string): boolean {
   return pull === "Browser" || pull === "Chat / meetings" || pull === "Entertainment";
+}
+
+/** Preselect recap pull from the last foreground app. */
+export function suggestRecapPull(app: string | null | undefined): string {
+  if (!app) return "Nothing much";
+  const s = app.toLowerCase();
+  if (
+    s.includes("discord") ||
+    s.includes("slack") ||
+    s.includes("teams") ||
+    s.includes("zoom") ||
+    s.includes("whatsapp") ||
+    s.includes("outlook")
+  ) {
+    return "Chat / meetings";
+  }
+  if (
+    ["youtube", "netflix", "twitch", "reddit", "tiktok", "instagram", "facebook", "twitter", "steam", "spotify", "game"].some(
+      (w) => s.includes(w),
+    )
+  ) {
+    return "Entertainment";
+  }
+  if (isLikelyDistractor(app)) return "Browser";
+  return "Nothing much";
 }
 
 /** Top apps today that don’t already have a limit — for Limits “suggested”. */

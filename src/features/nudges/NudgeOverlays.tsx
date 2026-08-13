@@ -20,13 +20,13 @@ export function SoftNudgeOverlay({
     <div className="nudge-layer" role="dialog" aria-modal="true" aria-labelledby="soft-nudge-title">
       <div className="nudge-card soft">
         <p className="nudge-kicker">
-          Reminder · {nudge.level === 1 ? "heads-up" : nudge.level === 2 ? "at your limit" : "over your limit"}
+          Soft limit · tray toast · {nudge.level === 1 ? "heads-up" : nudge.level === 2 ? "at your limit" : "over your limit"}
         </p>
         <h2 id="soft-nudge-title">{nudge.title}</h2>
         <p>{nudge.body}</p>
         <p className="nudge-meta">
           {nudge.label} · {nudge.usedMins} of {nudge.softMins} min today
-          {nudge.trigger === "focus_gate" ? " · focus gate" : ""}
+          {nudge.trigger === "focus_gate" ? " · during focus" : ""}
         </p>
         <div className="nudge-actions">
           <button type="button" className="btn btn-primary" onClick={onDismiss}>
@@ -39,10 +39,10 @@ export function SoftNudgeOverlay({
             Switch to focus
           </button>
           <button type="button" className="btn btn-quiet" onClick={onAskCoach}>
-            Talk me out of it
+            Ask Coach
           </button>
           <button type="button" className="linkish" onClick={onOpenLimits}>
-            Edit limits
+            Edit limit
           </button>
         </div>
       </div>
@@ -55,11 +55,13 @@ export function HardNudgeOverlay({
   onStayAway,
   onUnlock,
   onFocus,
+  os = false,
 }: {
   nudge: ActiveNudge;
   onStayAway: () => void;
   onUnlock: (reason: string) => boolean;
   onFocus: () => void;
+  os?: boolean;
 }) {
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -71,13 +73,22 @@ export function HardNudgeOverlay({
   }
 
   return (
-    <div className="nudge-layer hard" role="dialog" aria-modal="true" aria-labelledby="hard-nudge-title">
+    <div
+      className={`nudge-layer hard${os ? " os-overlay" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hard-nudge-title"
+    >
       <div className="nudge-card hard">
-        <p className="nudge-kicker">Hard boundary · extra friction</p>
+        <p className="nudge-kicker">Hard limit · tray toast · stays on top</p>
         <h2 id="hard-nudge-title">{nudge.title}</h2>
         <p>{nudge.body}</p>
         <p className="nudge-meta">
           {nudge.label} · hard {nudge.hardMins ?? "—"} min · used {nudge.usedMins} min
+        </p>
+        <p className="nudge-honest">
+          We don’t close the app. This window stays above it until you stay off, start focus, or
+          unlock 15 minutes.
         </p>
         <div className="nudge-actions">
           <button type="button" className="btn btn-primary" onClick={onStayAway}>
@@ -89,7 +100,7 @@ export function HardNudgeOverlay({
         </div>
         <form className="hard-unlock" onSubmit={submit}>
           <label>
-            High-friction unlock (15 minutes)
+            Unlock for 15 minutes
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}

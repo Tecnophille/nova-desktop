@@ -72,3 +72,55 @@ pub fn get_foreground_app(capture_title: bool) -> Result<ForegroundApp, String> 
 pub fn get_foreground_app(_capture_title: bool) -> Result<ForegroundApp, String> {
   Err("foreground capture is Windows-only in this build".into())
 }
+
+/// Process names still alive on this PC (lowercase, no .exe). Used to mark
+/// time-sinks that are running even when they are not in front.
+pub fn running_process_names() -> Vec<String> {
+  #[cfg(windows)]
+  {
+    use windows::Win32::Foundation::{CloseHandle, MAX_PATH};
+    use windows::Win32::System::ProcessStatus::{EnumProcesses, GetModuleBaseNameW};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
+
+    let mut pids = vec![0u32; 1024];
+    let mut needed = 0u32;
+    unsafe {
+      if EnumProcesses(pids.as_mut_ptr(), (pids.len() * 4) as u32, &mut needed).is_err() {
+        return Vec::new();
+      }
+      let count = (needed as usize) / 4;
+      pids.truncate(count.min(pids.len()));
+      let mut names = Vec::new();
+      for pid in pids {
+        if pid == 0 {
+          continue;
+        }
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) else {
+          continue;
+        };
+        let mut buf = [0u16; MAX_PATH as usize];
+        let len = GetModuleBaseNameW(handle, None, &mut buf);
+        let _ = CloseHandle(handle);
+        if len == 0 {
+          continue;
+        }
+        let raw = String::from_utf16_lossy(&buf[..len as usize]);
+        let name = raw
+          .trim_end_matches(".exe")
+          .trim_end_matches(".EXE")
+          .to_lowercase();
+        if name.is_empty() || name == "nova-desktop" || name == "nova_desktop" {
+          continue;
+        }
+        names.push(name);
+      }
+      names.sort();
+      names.dedup();
+      names
+    }
+  }
+  #[cfg(not(windows))]
+  {
+    Vec::new()
+  }
+}

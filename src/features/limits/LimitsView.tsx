@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   APP_PRESETS,
   CATEGORY_PRESETS,
@@ -7,13 +7,12 @@ import {
 } from "../../lib/limits";
 import { suggestTodayLimits } from "../../lib/protect";
 import type { TodaySummary } from "../../lib/native";
-import {
-  loadSchedulePrefs,
-  saveSchedulePrefs,
-  type AppLimit,
-  type EnforcementMode,
-  type LimitSchedule,
-  type SchedulePrefs,
+import type { AddLimitResult } from "../../hooks/useLimits";
+import type {
+  AppLimit,
+  EnforcementMode,
+  LimitSchedule,
+  SchedulePrefs,
 } from "../../lib/storage";
 import { formatDuration } from "../../lib/native";
 import { TeachLoop } from "../delight/TeachLoop";
@@ -28,13 +27,18 @@ export function LimitsView({
   limits,
   summary,
   isPro,
+  hours,
+  onSaveHours,
   onAdd,
   onUpdate,
   onRemove,
+  onNeedPro,
 }: {
   limits: AppLimit[];
   summary: TodaySummary | null;
   isPro: boolean;
+  hours: SchedulePrefs;
+  onSaveHours: (prefs: SchedulePrefs) => void;
   onAdd: (input: {
     kind: "app" | "category";
     target: string;
@@ -42,11 +46,17 @@ export function LimitsView({
     softDailyMins: number;
     mode?: EnforcementMode;
     schedule?: LimitSchedule;
-  }) => void;
+  }) => AddLimitResult;
   onUpdate: (id: string, patch: Partial<AppLimit>) => void;
   onRemove: (id: string) => void;
+  onNeedPro?: () => void;
 }) {
-  const [prefs, setPrefs] = useState<SchedulePrefs>(() => loadSchedulePrefs());
+  const [prefs, setPrefs] = useState<SchedulePrefs>(hours);
+  const [freeCap, setFreeCap] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPrefs(hours);
+  }, [hours]);
   const [softMins, setSoftMins] = useState("60");
   const [mode, setMode] = useState<EnforcementMode>("soft");
   const [schedule, setSchedule] = useState<LimitSchedule>("always");
@@ -60,7 +70,7 @@ export function LimitsView({
     label: string,
     softDailyMins: number,
   ) {
-    onAdd({
+    const result = onAdd({
       kind,
       target,
       label,
@@ -68,21 +78,27 @@ export function LimitsView({
       mode: isPro ? mode : "soft",
       schedule,
     });
+    if (!result.ok) {
+      setFreeCap(result.existingLabel);
+      return;
+    }
+    setFreeCap(null);
   }
 
   function savePrefs(e: FormEvent) {
     e.preventDefault();
-    saveSchedulePrefs(prefs);
+    onSaveHours(prefs);
   }
 
   return (
     <div className="limits-layout page-enter">
       <header className="mode-head">
         <div>
-          <p className="mode-kicker">Limits</p>
-          <h1>Nova taps you. Apps stay open.</h1>
+          <p className="mode-kicker">Limit</p>
+          <h1>Soft taps. Hard stays on top.</h1>
           <p className="mode-sub">
-            Watch the loop, then set one reminder. Nothing is blocked on Windows.
+            Limits keep running in the tray even if this window is closed. Soft = a Windows/macOS
+            notification. Hard = notification + overlay on top. We don’t close the app.
           </p>
         </div>
       </header>
@@ -93,8 +109,8 @@ export function LimitsView({
           size="lg"
           caption={
             preview === "soft"
-              ? "Soft: a reminder pops up. You stay in control."
-              : "Hard (Pro): type a reason for 15 more minutes."
+              ? "Soft: a tray notification. App stays open. You stay in control."
+              : "Hard (Pro): tray toast + overlay on top until you type a reason or start focus."
           }
         />
         <div className="limit-compare">
@@ -106,8 +122,8 @@ export function LimitsView({
               setMode("soft");
             }}
           >
-            <strong>Soft reminder</strong>
-            <span>A tap. App stays open. Free.</span>
+            <strong>Soft limit</strong>
+            <span>Tray toast. App stays open. Free.</span>
           </button>
           <button
             type="button"
@@ -120,10 +136,25 @@ export function LimitsView({
             }}
           >
             <strong>Hard {isPro ? "" : "(Pro)"}</strong>
-            <span>{isPro ? "Extra friction — not a lock." : "Unlock with Pro."}</span>
+            <span>{isPro ? "Toast + overlay on top — we don’t close the app." : "Unlock with Pro."}</span>
           </button>
         </div>
       </section>
+
+      {freeCap ? (
+        <div className="desk-panel warn-panel">
+          <strong>Free includes one soft limit</strong>
+          <p className="muted">
+            You already have {freeCap}. Remove it first, or upgrade for more. We never replace it
+            quietly.
+          </p>
+          {onNeedPro ? (
+            <button type="button" className="btn btn-primary btn-small" onClick={onNeedPro}>
+              Unlock Pro
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <section className="desk-panel set-one rise-in">
         <div className="panel-head">
@@ -131,7 +162,8 @@ export function LimitsView({
           <span className="status">{Number(softMins) || 60}m / day</span>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
-          One tap. Nova will remind you when that app (or category) runs long today.
+          One tap. Nova will toast in the Windows/macOS tray when that app (or category) runs long —
+          even if Nova isn’t open.
         </p>
 
         {suggested.length > 0 ? (
@@ -287,6 +319,13 @@ export function LimitsView({
           {summary?.currentApp ? ` · now ${summary.currentApp}` : ""}.
         </p>
         <form className="focus-custom" onSubmit={savePrefs} style={{ justifyContent: "stretch" }}>
+          <label>
+            Work starts
+            <input
+              value={prefs.workStartTime}
+              onChange={(e) => setPrefs({ ...prefs, workStartTime: e.target.value })}
+            />
+          </label>
           <label>
             Work ends
             <input

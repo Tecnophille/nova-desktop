@@ -1,8 +1,32 @@
-import { desktopSyncEnvAllowed, supabase } from "./supabase";
 import { getCategoryBreakdownForSync, getDeviceId, getPrivacySettings } from "./native";
+import { desktopSyncEnvAllowed, supabase } from "./supabase";
+import { fetchIsPro } from "./subscription";
+
+export async function cloudSyncAllowed(): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!supabase) return { ok: false, message: "Supabase isn’t configured." };
+  if (!desktopSyncEnvAllowed) {
+    return { ok: false, message: "Cloud sync is disabled for this build." };
+  }
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) return { ok: false, message: "Sign in first." };
+  const pro = await fetchIsPro(session.user.id);
+  if (!pro) {
+    return { ok: false, message: "Linking devices is Pro. This PC stays local on Free." };
+  }
+  const privacy = await getPrivacySettings();
+  if (!privacy.categorySync) {
+    return { ok: false, message: "Turn on device link in Devices first." };
+  }
+  return { ok: true };
+}
 
 export async function registerDesktopDevice(appVersion = "0.1.0"): Promise<void> {
   if (!supabase) return;
+  const allowed = await cloudSyncAllowed();
+  if (!allowed.ok) return;
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -20,33 +44,25 @@ export async function registerDesktopDevice(appVersion = "0.1.0"): Promise<void>
     { onConflict: "user_id,device_id" },
   );
   if (error) {
-    console.warn("device registration failed (apply 011_desktop_companion.sql?)", error.message);
+    console.warn("device registration failed", error.message);
   }
 }
 
 export async function syncCategoryAggregates(): Promise<{ ok: boolean; message: string }> {
-  if (!supabase) {
-    return { ok: false, message: "Supabase is not configured." };
-  }
-  if (!desktopSyncEnvAllowed) {
-    return { ok: false, message: "Cloud sync disabled by VITE_DESKTOP_SYNC_ENABLED=0." };
-  }
-
-  const privacy = await getPrivacySettings();
-  if (!privacy.categorySync) {
-    return { ok: false, message: "Turn on category sync in Privacy first." };
-  }
+  const gate = await cloudSyncAllowed();
+  if (!gate.ok) return gate;
+  if (!supabase) return { ok: false, message: "Supabase isn’t configured." };
 
   const {
     data: { session },
   } = await supabase.auth.getSession();
-  if (!session?.user) {
-    return { ok: false, message: "Sign in to sync." };
-  }
+  if (!session?.user) return { ok: false, message: "Sign in to sync." };
+
+  await registerDesktopDevice();
 
   const payload = await getCategoryBreakdownForSync();
   if (payload.totalMs <= 0) {
-    return { ok: false, message: "No desktop usage yet today." };
+    return { ok: true, message: "This PC is linked. No usage to sync yet today." };
   }
 
   const { error } = await supabase.from("attention_day_summaries").upsert(
@@ -65,21 +81,18 @@ export async function syncCategoryAggregates(): Promise<{ ok: boolean; message: 
   );
 
   if (error) {
-    return {
-      ok: false,
-      message: `${error.message} — apply docs/migrations/011_desktop_companion.sql if needed.`,
-    };
+    return { ok: false, message: error.message };
   }
-  return { ok: true, message: "Category aggregates synced to Nova cloud." };
+  return { ok: true, message: "This PC’s day is on your Nova account." };
 }
 
-/** Background sync when opted in — call from shell interval. */
+/** Background sync only when Pro + user opted into device link. */
 export async function maybeAutoSync(): Promise<void> {
   try {
-    const privacy = await getPrivacySettings();
-    if (!privacy.categorySync) return;
+    const gate = await cloudSyncAllowed();
+    if (!gate.ok) return;
     await syncCategoryAggregates();
   } catch {
-    /* quiet */
+    /* quiet — desktop stays local */
   }
 }

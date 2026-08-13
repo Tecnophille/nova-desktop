@@ -6,7 +6,7 @@ const SHORTCUTS = [
   ["Ctrl+Shift+F", "Start 25m focus"],
   ["Ctrl+Shift+M", "Quick moment"],
   ["Ctrl+Shift+D", "Open Desk"],
-  ["Ctrl+Shift+N", "Open Now"],
+  ["Ctrl+Shift+N", "Open Watch"],
   ["Esc", "Close overlay / back to Now"],
 ];
 
@@ -30,7 +30,7 @@ export function ActivityView() {
         <div>
           <p className="mode-kicker">Activity</p>
           <h1>What you did after nudges</h1>
-          <p className="mode-sub">Coach already reads this loop. Shortcuts live here too.</p>
+          <p className="mode-sub">Recap → recover → limit. Coach already reads this loop.</p>
         </div>
       </header>
       <section className="desk-panel">

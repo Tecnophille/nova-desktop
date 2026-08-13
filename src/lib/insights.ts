@@ -20,7 +20,7 @@ export function buildInsights(summary: TodaySummary | null, limits: AppLimit[]):
       {
         id: "empty",
         title: "Waiting for activity",
-        body: "Use this PC as usual. After a few minutes, Nova will show where time went.",
+        body: "Use this PC as usual. After a few minutes, Watch will show where time went.",
         metricLabel: "Today",
         metricValue: "0m",
         action: null,
@@ -47,7 +47,7 @@ export function buildInsights(summary: TodaySummary | null, limits: AppLimit[]):
       metricLabel: "Top distractor",
       metricValue: formatDuration(topDistractor.durationMs),
       action: hasLimit ? "limits" : "limits",
-      actionLabel: hasLimit ? "Review limits" : "Set a limit",
+      actionLabel: hasLimit ? "Review limit" : "Set a limit",
       tone: "warn",
     });
   }
@@ -90,7 +90,7 @@ export function buildInsights(summary: TodaySummary | null, limits: AppLimit[]):
       metricLabel: "Limit",
       metricValue: `${Math.round(Math.min(hot.progress, 1.5) * 100)}%`,
       action: "limits",
-      actionLabel: "Open limits",
+      actionLabel: "Open limit",
       tone: hot.progress >= 1 ? "warn" : "soft",
     });
   }
@@ -128,7 +128,7 @@ export function energySignal(summary: TodaySummary | null): {
   if (hopsPerHour > 8) {
     return {
       label: "Restless",
-      body: "Lots of app hopping relative to time tracked — a focus boundary usually helps.",
+      body: "Lots of app hopping relative to time tracked — a focus block usually helps.",
       level: "restless",
     };
   }

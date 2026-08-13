@@ -1,4 +1,4 @@
-/** After a recap names a pull — close the loop with a limit or another block. */
+/** Recap named a pull — close with a limit while it’s fresh. */
 export function RecoverCard({
   pull,
   note,
@@ -15,11 +15,11 @@ export function RecoverCard({
   return (
     <div className="nudge-layer" role="dialog" aria-modal="true" aria-labelledby="recover-title">
       <div className="nudge-card recover-card">
-        <p className="nudge-kicker">Recover</p>
-        <h2 id="recover-title">You named the pull</h2>
+        <p className="nudge-kicker">Recover → Limit</p>
+        <h2 id="recover-title">Lock it in while it’s fresh</h2>
         <p>
-          {pull}
-          {note ? ` · ${note}` : ""}. A soft limit talks back next time — no shame, just a boundary.
+          You named {pull}
+          {note ? ` · ${note}` : ""}. Recap without a limit is just a diary. A soft limit talks back next time.
         </p>
         <div className="nudge-actions">
           <button type="button" className="btn btn-primary" onClick={onLimit}>

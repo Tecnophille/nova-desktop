@@ -2,7 +2,6 @@ import { enable as enableAutostart, disable as disableAutostart } from "@tauri-a
 import { useState } from "react";
 import type { PrivacySettings } from "../../lib/native";
 import { breathEnabled, setBreathEnabled, setSoundEnabled, soundEnabled } from "../../lib/prefs";
-import { syncCategoryAggregates } from "../../lib/sync";
 
 function Toggle({
   on,
@@ -30,6 +29,7 @@ export function PrivacyView({
   privacy,
   onUpdate,
   onNotify,
+  onOpenDevices,
 }: {
   privacy: PrivacySettings | null;
   onUpdate: (
@@ -37,10 +37,8 @@ export function PrivacyView({
     value: boolean,
   ) => Promise<PrivacySettings>;
   onNotify?: (title: string, body: string) => void;
+  onOpenDevices?: () => void;
 }) {
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [syncOk, setSyncOk] = useState(false);
-  const [syncBusy, setSyncBusy] = useState(false);
   const [soundOn, setSoundOn] = useState(() => soundEnabled());
   const [breathOn, setBreathOn] = useState(() => breathEnabled());
 
@@ -58,32 +56,12 @@ export function PrivacyView({
         else await disableAutostart();
       }
       await onUpdate(map[key], next);
-      if (key === "categorySync" && next) {
-        setSyncBusy(true);
-        const result = await syncCategoryAggregates();
-        setSyncBusy(false);
-        setSyncMessage(result.message);
-        setSyncOk(result.ok);
-        onNotify?.(
-          result.ok ? "Synced to Nova cloud" : "Sync didn’t finish",
-          result.message,
-        );
-      }
     } catch (err) {
       onNotify?.(
         "Couldn’t update setting",
         err instanceof Error ? err.message : "Try again",
       );
     }
-  }
-
-  async function onSyncNow() {
-    setSyncBusy(true);
-    const result = await syncCategoryAggregates();
-    setSyncBusy(false);
-    setSyncMessage(result.message);
-    setSyncOk(result.ok);
-    onNotify?.(result.ok ? "Synced to Nova cloud" : "Sync didn’t finish", result.message);
   }
 
   if (!privacy) return <p className="empty">Loading privacy settings…</p>;
@@ -94,7 +72,7 @@ export function PrivacyView({
         <div>
           <p className="mode-kicker">Privacy</p>
           <h1>What stays on this PC</h1>
-          <p className="mode-sub">Capture is local by default. Sync only if you turn it on.</p>
+          <p className="mode-sub">This PC works alone. Titles never leave. Linking other devices is Pro.</p>
         </div>
       </header>
       <div className="desk-panel">
@@ -102,7 +80,7 @@ export function PrivacyView({
         <div className="setting-row">
           <div>
             <h3>Capture window titles</h3>
-            <p>Off by default. Titles stay on this PC.</p>
+            <p>Needed to tell YouTube from Google Docs. Titles stay on this PC — never synced.</p>
           </div>
           <Toggle
             on={privacy.captureTitles}
@@ -112,19 +90,34 @@ export function PrivacyView({
         </div>
         <div className="setting-row">
           <div>
-            <h3>Sync category aggregates</h3>
-            <p>Categories only — never per-app timelines. Links with Nova mobile.</p>
+            <h3>Idle time</h3>
+            <p>After 2 minutes without keyboard or mouse, Watch pauses. AFK isn’t attributed to the last app.</p>
           </div>
-          <Toggle
-            on={privacy.categorySync}
-            label="Sync category aggregates"
-            onToggle={() => void toggle("categorySync")}
-          />
+        </div>
+        <div className="setting-row">
+          <div>
+            <h3>Other devices</h3>
+            <p>Free stays on this PC. Pro links phone + desks so you can open each one under Devices.</p>
+          </div>
+          {onOpenDevices ? (
+            <button type="button" className="btn btn-quiet btn-small" onClick={onOpenDevices}>
+              Devices
+            </button>
+          ) : null}
+        </div>
+        <div className="setting-row">
+          <div>
+            <h3>Tray notifications</h3>
+            <p>
+              Soft and hard limits toast in the Windows/macOS notification center. Close this window —
+              the tray agent keeps watching in real time.
+            </p>
+          </div>
         </div>
         <div className="setting-row">
           <div>
             <h3>Start on login</h3>
-            <p>Keep the tray agent running after reboot.</p>
+            <p>Keep Watch and limits running in the tray after reboot — even with this window closed.</p>
           </div>
           <Toggle
             on={privacy.startOnLogin}
@@ -172,21 +165,13 @@ export function PrivacyView({
       <div className="actions" style={{ marginTop: 16 }}>
         <button
           type="button"
-          className="btn btn-primary"
-          disabled={syncBusy}
-          onClick={() => void onSyncNow()}
-        >
-          {syncBusy ? "Syncing…" : "Sync now"}
-        </button>
-        <button
-          type="button"
           className="btn btn-quiet"
           onClick={() => {
             void (async () => {
               const { systemNotify } = await import("../../lib/systemNotify");
               await systemNotify(
                 "Nova system notifications",
-                "You’ll get Windows toasts for focus, nudges, and path wins.",
+                "You’ll get Windows/macOS tray toasts for limits, focus, and path wins — even when Nova is closed.",
               );
               onNotify?.("System notifications", "Permission requested — check Windows settings if nothing appears.");
             })();
@@ -227,9 +212,6 @@ export function PrivacyView({
         >
           Export local data
         </button>
-        {syncMessage ? (
-          <span className={`status ${syncOk ? "ok" : ""}`}>{syncMessage}</span>
-        ) : null}
       </div>
     </div>
   );

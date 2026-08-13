@@ -1,4 +1,4 @@
-/** Today path / day arc — same loop as mobile Attention OS. */
+/** Today path: note, limit, focus. */
 
 export type TodayQuestId = "brief" | "boundary" | "focus";
 
@@ -23,21 +23,21 @@ export type TodayQuestDef = {
 export const TODAY_QUESTS: TodayQuestDef[] = [
   {
     id: "brief",
-    title: "Today’s note",
+    title: "Note",
     body: "One headline from what this PC actually did.",
     actionLabel: "Get the note",
     doneLabel: "Note done",
   },
   {
     id: "boundary",
-    title: "One limit",
-    body: "Pick an app that steals time. Nova taps you — it doesn’t lock you.",
+    title: "Limit",
+    body: "Pick an app that steals time. Nova taps you — it doesn’t close the app.",
     actionLabel: "Set a limit",
     doneLabel: "Limit set",
   },
   {
     id: "focus",
-    title: "One focus block",
+    title: "Focus",
     body: "25 quiet minutes on one thing.",
     actionLabel: "Start 25 minutes",
     doneLabel: "Focus done",

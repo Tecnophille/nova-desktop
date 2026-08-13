@@ -25,7 +25,11 @@ async function ensurePermission(): Promise<boolean> {
   return permissionReady;
 }
 
-/** Windows toast via Tauri notification plugin. */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  return ensurePermission();
+}
+
+/** Windows / macOS notification-center toast via Tauri. */
 export async function systemNotify(title: string, body: string): Promise<void> {
   try {
     const ok = await ensurePermission();

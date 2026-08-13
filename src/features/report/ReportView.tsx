@@ -35,7 +35,7 @@ export function ReportView({
           <strong>Pro unlocks the full weekly narrative</strong>
           <p className="muted">Free still shows local totals. Upgrade for richer coach framing.</p>
           <button type="button" className="btn btn-primary btn-small" onClick={onOpenPaywall}>
-            See Pro
+            Unlock Pro
           </button>
         </div>
       ) : null}

@@ -46,6 +46,17 @@ export type ChatMessageStored = {
   content: string;
   createdAt: string;
   source?: "edge" | "local";
+  actions?: Array<{
+    type: string;
+    minutes?: number;
+    target?: string;
+    mins?: number;
+    mode?: string;
+    title?: string;
+    screen?: string;
+  }>;
+  applied?: boolean;
+  declined?: boolean;
 };
 
 export type EnforcementMode = "soft" | "hard" | "off";
@@ -91,6 +102,7 @@ export type NudgeRuntime = {
 };
 
 export type SchedulePrefs = {
+  workStartTime: string;
   workEndTime: string;
   sleepStartTime: string;
   sleepEndTime: string;
@@ -159,12 +171,14 @@ export function saveNudgeRuntime(runtime: NudgeRuntime): void {
 
 export function loadSchedulePrefs(): SchedulePrefs {
   const defaults: SchedulePrefs = {
+    workStartTime: "09:00",
     workEndTime: "17:00",
     sleepStartTime: "22:00",
     sleepEndTime: "07:00",
   };
   const stored = readJson<Partial<SchedulePrefs>>(SCHEDULE_KEY, {});
   return {
+    workStartTime: stored.workStartTime || defaults.workStartTime,
     workEndTime: stored.workEndTime || defaults.workEndTime,
     sleepStartTime: stored.sleepStartTime || defaults.sleepStartTime,
     sleepEndTime: stored.sleepEndTime || defaults.sleepEndTime,

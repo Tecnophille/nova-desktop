@@ -34,13 +34,19 @@ export type Profile = {
   ai_personality: string | null;
   onboarding_completed: boolean | null;
   occupation?: string | null;
+  work_start_time?: string | null;
+  work_end_time?: string | null;
+  sleep_start_time?: string | null;
+  sleep_end_time?: string | null;
 };
 
 export async function fetchProfile(userId: string): Promise<Profile | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, ai_personality, onboarding_completed")
+    .select(
+      "id, full_name, ai_personality, onboarding_completed, occupation, work_start_time, work_end_time, sleep_start_time, sleep_end_time",
+    )
     .eq("id", userId)
     .maybeSingle();
   if (error) {

@@ -91,15 +91,15 @@ export function AuthScreen() {
     <div className="auth-shell">
       <div className="auth-art" aria-hidden>
         <p className="auth-quote">
-          Attention that talks back.
-          <span>For the desk where work actually happens.</span>
+          Nova watches this PC and tells you the next move.
+          <span>Then it does it with you.</span>
         </p>
       </div>
 
       <div className="auth-panel">
         <div className="mark">
           <div className="mark-word">Nova</div>
-          <div className="mark-sub">Desktop companion</div>
+          <div className="mark-sub">Watch · Protect · Coach</div>
         </div>
 
         <div className="auth-tabs" role="tablist">

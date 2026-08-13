@@ -190,7 +190,7 @@ impl Database {
         WHERE date_key = ?1
         GROUP BY app_key, display_name, category_id
         ORDER BY duration_ms DESC
-        LIMIT 12
+        LIMIT 16
         "#,
       )
       .map_err(|e| e.to_string())?;
@@ -238,6 +238,7 @@ impl Database {
       by_app,
       by_category,
       current_app,
+      running_apps: Vec::new(),
     })
   }
 

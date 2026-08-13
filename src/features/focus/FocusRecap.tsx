@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { suggestRecapPull } from "../../lib/protect";
 import type { FocusSession } from "../../lib/storage";
 
 const PULLS = ["Nothing much", "Browser", "Chat / meetings", "Entertainment", "Something else"];
 
-/** Granola-style debrief after a focus block. */
+/** Recap is the signature: name the pull, then recover → limit. */
 export function FocusRecap({
   session,
   currentApp,
@@ -16,16 +17,16 @@ export function FocusRecap({
   onSkip: () => void;
 }) {
   const [note, setNote] = useState("");
-  const [pull, setPull] = useState(PULLS[0]!);
+  const [pull, setPull] = useState(() => suggestRecapPull(currentApp));
 
   return (
     <div className="nudge-layer" role="dialog" aria-modal="true" aria-labelledby="recap-title">
       <div className="nudge-card recap-card">
-        <p className="nudge-kicker">Focus recap</p>
+        <p className="nudge-kicker">Close the loop</p>
         <h2 id="recap-title">{session.durationMin} minutes protected</h2>
         <p>
-          {session.title}
-          {currentApp ? ` · last seen on ${currentApp}` : ""}. What actually happened?
+          Recap is the signature — name what pulled you, then we can limit it.
+          {currentApp ? ` Last seen on ${currentApp}.` : ""}
         </p>
         <div className="desk-chips" style={{ marginTop: 4 }}>
           {PULLS.map((p) => (
@@ -55,7 +56,7 @@ export function FocusRecap({
             Save recap
           </button>
           <button type="button" className="btn btn-quiet" onClick={onSkip}>
-            Skip
+            Skip recap
           </button>
         </div>
       </div>

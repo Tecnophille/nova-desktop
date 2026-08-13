@@ -14,6 +14,7 @@ export type TodaySummary = {
     durationMs: number;
   }>;
   currentApp: string | null;
+  runningApps?: string[];
 };
 
 export type WeekDay = {

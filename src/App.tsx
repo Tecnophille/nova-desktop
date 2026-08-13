@@ -18,11 +18,14 @@ import { RecoverCard } from "./features/focus/RecoverCard";
 import { QuickMoment } from "./features/moments/QuickMoment";
 import { AccountView } from "./features/you/AccountView";
 import { ActivityView } from "./features/you/ActivityView";
+import { DevicesView } from "./features/you/DevicesView";
 import { PersonalizeView } from "./features/you/PersonalizeView";
-import { HardNudgeOverlay, SoftNudgeOverlay } from "./features/nudges/NudgeOverlays";
+import { SoftNudgeOverlay } from "./features/nudges/NudgeOverlays";
 import { NotificationBell } from "./features/notifications/NotificationBell";
 import { ToastHost, useToastBridge } from "./features/notifications/ToastHost";
 import { OnboardingFlow } from "./features/onboarding/OnboardingFlow";
+import { useSchedule } from "./hooks/useSchedule";
+import { ProtectView } from "./features/protect/ProtectView";
 import { PaywallView } from "./features/paywall/PaywallView";
 import { PrivacyView } from "./features/privacy/PrivacyView";
 import { ReportView } from "./features/report/ReportView";
@@ -31,13 +34,14 @@ import { useFocus } from "./hooks/useFocus";
 import { useForegroundSession } from "./hooks/useForegroundSession";
 import { useIntentions } from "./hooks/useIntentions";
 import { useLimits } from "./hooks/useLimits";
+import { isEveningNow } from "./lib/limits";
 import { useNudgeEngine } from "./hooks/useNudgeEngine";
 import { useNotifications } from "./hooks/useNotifications";
 import { useTasks } from "./hooks/useTasks";
 import { useToday } from "./hooks/useToday";
 import { useTodayPath } from "./hooks/useTodayPath";
 import { sendFocusStreakEmail } from "./lib/email";
-import { fetchDayBrief, type DayBrief } from "./lib/edge";
+import { fetchDayBrief, type CoachAction, type DayBrief } from "./lib/edge";
 import { allQuestsDone } from "./lib/path";
 import {
   getStreaks,
@@ -54,15 +58,23 @@ import {
   breathEnabled,
   DAILY_TIPS,
   dismissHowItWorks,
+  dismissTitlePrompt,
   howItWorksDismissed,
   markDailyTipShown,
   shouldShowDailyTip,
   soundEnabled,
+  titlePromptDismissed,
 } from "./lib/prefs";
 import { supabase } from "./lib/supabase";
-import type { FocusSession } from "./lib/storage";
-import { syncCategoryAggregates } from "./lib/sync";
-import { systemNotify } from "./lib/systemNotify";
+import { loadSchedulePrefs, type FocusSession } from "./lib/storage";
+import { ensureNotificationPermission, systemNotify } from "./lib/systemNotify";
+import {
+  hideHardOverlay,
+  onHardOverlayAction,
+  onHardOverlayReady,
+  revealMainWindow,
+  showHardOverlay,
+} from "./lib/hardOverlay";
 
 type Mode =
   | "now"
@@ -75,14 +87,21 @@ type Mode =
   | "paywall"
   | "settings";
 
-const NAV: Array<{ id: Mode; label: string; hint: string }> = [
-  { id: "now", label: "Now", hint: "What’s happening" },
-  { id: "focus", label: "Focus", hint: "Protected time" },
-  { id: "limits", label: "Limits", hint: "Gentle reminders" },
-  { id: "desk", label: "Desk", hint: "Tasks & intentions" },
+type NavId = "now" | "protect" | "coach" | "settings";
+
+const NAV: Array<{ id: NavId; label: string; hint: string }> = [
+  { id: "now", label: "Watch", hint: "What's taking time" },
+  { id: "protect", label: "Protect", hint: "Focus + limits" },
   { id: "coach", label: "Coach", hint: "Ask Nova" },
   { id: "settings", label: "You", hint: "Account & privacy" },
 ];
+
+function navActive(mode: Mode): NavId {
+  if (mode === "focus" || mode === "limits") return "protect";
+  if (mode === "coach") return "coach";
+  if (mode === "settings" || mode === "paywall" || mode === "report" || mode === "buddy") return "settings";
+  return "now";
+}
 
 function Shell() {
   const auth = useAuth();
@@ -90,6 +109,7 @@ function Shell() {
   const tasks = useTasks();
   const intentions = useIntentions();
   const limitsApi = useLimits();
+  const schedule = useSchedule();
   const path = useTodayPath();
   const notifs = useNotifications();
   const toast = useToastBridge();
@@ -98,7 +118,7 @@ function Shell() {
   const [brief, setBrief] = useState<DayBrief | null>(null);
   const [briefBusy, setBriefBusy] = useState(false);
   const [settingsTab, setSettingsTab] = useState<
-    "privacy" | "account" | "report" | "buddy" | "pro" | "personalize" | "activity"
+    "privacy" | "account" | "report" | "buddy" | "pro" | "personalize" | "activity" | "devices"
   >("privacy");
   const [personalityDraft, setPersonalityDraft] = useState(() =>
     normalizePersonality(null),
@@ -113,6 +133,7 @@ function Shell() {
   const [recover, setRecover] = useState<{ pull: string; note: string } | null>(null);
   const [breathPending, setBreathPending] = useState<{ mins: number; title: string } | null>(null);
   const [showHow, setShowHow] = useState(() => !howItWorksDismissed());
+  const [showTitlePrompt, setShowTitlePrompt] = useState(() => !titlePromptDismissed());
   const briefFailNoted = useRef(false);
   const pathCelebrated = useRef(false);
 
@@ -122,26 +143,41 @@ function Shell() {
   }, []);
 
   const finishFocusRewards = useCallback(
-    (session: FocusSession) => {
+    (session: FocusSession, recap?: { note: string; pull: string }) => {
       path.completeQuest("focus");
       const nextStreak = recordFocusComplete(session.durationMin);
       setStreaks(nextStreak);
       notify(
-        "Focus complete",
-        `${session.durationMin}m protected — ${session.title}`,
+        recap ? "Loop closed" : "Focus complete",
+        recap
+          ? `${session.durationMin}m · ${recap.pull}`
+          : `${session.durationMin}m protected — ${session.title}`,
         "focus",
       );
-      toast.showToast("Focus complete", `${session.durationMin} minutes locked in.`);
+      toast.showToast(
+        recap ? "Loop closed" : "Focus complete",
+        recap
+          ? recapPullIsDistracting(recap.pull)
+            ? `You named ${recap.pull}. Set a limit while it’s fresh.`
+            : `${session.durationMin} minutes + recap.`
+          : `${session.durationMin} minutes locked in.`,
+      );
       void systemNotify(
-        "Focus complete",
+        recap ? "Loop closed" : "Focus complete",
         `${session.durationMin}m protected · ${nextStreak.focusStreakDays}d focus streak`,
       );
       celebrate(
         "focus",
-        `${session.durationMin} minutes protected`,
-        nextStreak.focusStreakDays > 1
-          ? `Focus streak: ${nextStreak.focusStreakDays} days. Keep the arc going.`
-          : "One clean boundary. That’s how Attention OS compounds.",
+        recap ? "Loop closed" : `${session.durationMin} minutes protected`,
+        recap
+          ? recapPullIsDistracting(recap.pull)
+            ? `You named ${recap.pull}. Set a limit while it’s fresh.`
+            : recap.note && recap.note !== session.title
+              ? recap.note
+              : "Clean recap. That’s the signature."
+          : nextStreak.focusStreakDays > 1
+            ? `Focus streak: ${nextStreak.focusStreakDays} days. Keep the arc going.`
+            : "One clean block. Watch · Protect · Coach — that’s the loop.",
       );
       if (auth.session?.user) {
         void sendFocusStreakEmail(auth.session.user.id, {
@@ -168,18 +204,28 @@ function Shell() {
     (title: string, body: string) => {
       notify(title, body, "nudge");
       toast.showToast(title, body);
-      void systemNotify(title, body);
     },
     [notify, toast],
   );
 
   const nudges = useNudgeEngine({
     limits: limitsApi.limits,
-    summary: today.summary,
     focusActive: focus.isRunning,
-    sessionMins: fgSession.sessionMins,
     onNotify: onNudgeNotify,
   });
+
+  const hardNudgeRef = useRef(nudges.active);
+  hardNudgeRef.current = nudges.active;
+  const nudgesApiRef = useRef(nudges);
+  nudgesApiRef.current = nudges;
+
+  useEffect(() => {
+    if (nudges.active?.kind === "hard") {
+      void showHardOverlay(nudges.active);
+      return;
+    }
+    void hideHardOverlay();
+  }, [nudges.active]);
 
   // Auto-mark boundary quest when a limit exists
   useEffect(() => {
@@ -206,9 +252,9 @@ function Shell() {
             "Today’s path is complete",
             next.pathStreakDays > 1
               ? `${next.pathStreakDays}-day path streak. Evening and sleep are optional next.`
-              : "Brief · limit · focus. That’s the Attention OS loop.",
+              : "Note · limit · focus. That’s today’s loop.",
           );
-          void systemNotify("Path complete", "Brief, boundary, and focus — locked for today.");
+          void systemNotify("Today complete", "Note, limit, and focus — locked for today.");
         }
       }
       pathCelebrated.current = true;
@@ -217,6 +263,11 @@ function Shell() {
   }, [path.state, celebrate]);
 
   // Once-a-day system tip
+  useEffect(() => {
+    if (!auth.session) return;
+    void ensureNotificationPermission();
+  }, [auth.session]);
+
   useEffect(() => {
     if (!auth.session || !shouldShowDailyTip()) return;
     const tip = DAILY_TIPS[new Date().getDate() % DAILY_TIPS.length]!;
@@ -230,6 +281,20 @@ function Shell() {
       setPersonalityDraft(normalizePersonality(auth.profile.ai_personality));
     }
   }, [auth.profile?.ai_personality]);
+
+  const scheduleHydratedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const p = auth.profile;
+    if (!p?.id || scheduleHydratedFor.current === p.id) return;
+    if (!p.work_end_time && !p.sleep_start_time) return;
+    scheduleHydratedFor.current = p.id;
+    schedule.hydrate({
+      workStartTime: p.work_start_time ?? undefined,
+      workEndTime: p.work_end_time ?? undefined,
+      sleepStartTime: p.sleep_start_time ?? undefined,
+      sleepEndTime: p.sleep_end_time ?? undefined,
+    });
+  }, [auth.profile, schedule.hydrate]);
 
   const needsOnboarding =
     Boolean(auth.session) && auth.profile?.onboarding_completed !== true;
@@ -245,10 +310,9 @@ function Shell() {
   focusRunningRef.current = focus.isRunning;
   limitsRef.current = limitsApi.limits;
 
-  const refreshBrief = useCallback(async () => {
-    if (!auth.session || needsOnboarding) return;
+  const refreshBrief = useCallback(async (): Promise<DayBrief | null> => {
+    if (!auth.session || needsOnboarding) return null;
     setBriefBusy(true);
-    const hour = new Date().getHours();
     try {
       const next = await fetchDayBrief({
         summary: summaryRef.current,
@@ -257,26 +321,43 @@ function Shell() {
         activeFocus: focusRunningRef.current,
         personality: auth.profile?.ai_personality,
         isPro: auth.isPro,
-        mode: hour >= 17 ? "evening" : "day",
+        mode: isEveningNow(schedule.prefs) ? "evening" : "day",
         limits: limitsRef.current,
+        occupation: auth.profile?.occupation,
+        workStartTime: schedule.prefs.workStartTime,
+        workEndTime: schedule.prefs.workEndTime,
+        sessionMins: fgSession.sessionMins,
+        week: today.week,
       });
       setBrief(next);
       briefFailNoted.current = false;
+      return next;
     } catch {
       if (!briefFailNoted.current) {
         briefFailNoted.current = true;
         notify("Brief unavailable", "Couldn’t reach Nova cloud — try Refresh later.", "coach");
       }
+      return null;
     } finally {
       setBriefBusy(false);
     }
   }, [
     auth.isPro,
     auth.profile?.ai_personality,
+    auth.profile?.occupation,
     auth.session,
+    fgSession.sessionMins,
     needsOnboarding,
     notify,
+    schedule.prefs,
+    today.week,
   ]);
+
+  useEffect(() => {
+    if (brief?.headline && !path.state.briefDone) {
+      path.completeQuest("brief");
+    }
+  }, [brief?.headline, path.state.briefDone, path.completeQuest]);
 
   // Stable brief cadence — do NOT depend on polling summary objects (that freezes nav).
   useEffect(() => {
@@ -322,16 +403,22 @@ function Shell() {
   }, []);
 
   const beginFocus = useCallback(
-    (mins = 25, title = "Focus block") => {
-      setMode("focus");
-      if (focus.isRunning) return;
-      if (breathEnabled()) {
+    (mins = 25, title = "Focus block", opts?: { stay?: boolean }) => {
+      if (!opts?.stay) setMode("focus");
+      if (focus.isRunning) {
+        if (!opts?.stay) setMode("focus");
+        toast.showToast("Focus already running", `${Math.max(1, Math.round(focus.remainingSec / 60))}m left`);
+        return;
+      }
+      if (breathEnabled() && !opts?.stay) {
         setBreathPending({ mins, title });
         return;
       }
       focus.start(mins, title);
+      toast.showToast("Focus started", `${mins}m · ${title}`);
+      void systemNotify("Focus started", `${mins} minutes on the clock.`);
     },
-    [focus],
+    [focus, toast],
   );
 
   const startFocus = useCallback(
@@ -340,6 +427,52 @@ function Shell() {
     },
     [beginFocus],
   );
+  const startFocusRef = useRef(startFocus);
+  startFocusRef.current = startFocus;
+
+  useEffect(() => {
+    let unlistenReady: (() => void) | undefined;
+    let unlistenAction: (() => void) | undefined;
+    void onHardOverlayReady(() => {
+      const active = hardNudgeRef.current;
+      if (active?.kind === "hard") void showHardOverlay(active);
+    }).then((fn) => {
+      unlistenReady = fn;
+    });
+    void onHardOverlayAction((payload) => {
+      const active = hardNudgeRef.current;
+      const api = nudgesApiRef.current;
+      const label = active?.label ?? "app";
+      if (payload.action === "stay") {
+        pushLedger({ kind: "nudge", label, response: "stayed" });
+        api.dismiss();
+        void revealMainWindow();
+        return;
+      }
+      if (payload.action === "unlock") {
+        api.dismiss();
+        pushLedger({
+          kind: "nudge",
+          label,
+          response: "unlocked",
+          note: payload.reason,
+        });
+        return;
+      }
+      if (payload.action === "focus") {
+        pushLedger({ kind: "nudge", label, response: "focused" });
+        api.dismiss();
+        void revealMainWindow();
+        startFocusRef.current("Hard limit → focus");
+      }
+    }).then((fn) => {
+      unlistenAction = fn;
+    });
+    return () => {
+      unlistenReady?.();
+      unlistenAction?.();
+    };
+  }, []);
 
   const focusTodayCount = useMemo(() => {
     const day = today.summary?.dateKey;
@@ -360,6 +493,7 @@ function Shell() {
         limits: limitsApi.limits,
         sessionMins: fgSession.sessionMins,
         focusTodayCount,
+        schedule: schedule.prefs,
       }),
     [
       today.summary,
@@ -372,6 +506,7 @@ function Shell() {
       limitsApi.limits,
       fgSession.sessionMins,
       focusTodayCount,
+      schedule.prefs,
     ],
   );
 
@@ -381,19 +516,86 @@ function Shell() {
     null;
 
   const protectApp = useCallback(
-    (label: string) => {
+    (label: string, stay = false) => {
       const key = inferLimitFromLabel(label);
-      limitsApi.add({
+      const result = limitsApi.add({
         ...key,
         mode: "soft",
         isPro: auth.isPro,
         sessionMins: 40,
       });
+      if (!result.ok) {
+        toast.showToast(
+          "Free includes one limit",
+          `You already have ${result.existingLabel}. Upgrade for more.`,
+        );
+        setSettingsTab("pro");
+        go("settings");
+        return;
+      }
       toast.showToast("Soft limit set", `${key.label} · ${key.softDailyMins}m daily`);
       void systemNotify("Soft limit set", `${key.label} at ${key.softDailyMins} minutes.`);
-      go("limits");
+      if (!stay) go("limits");
     },
     [auth.isPro, go, limitsApi, toast],
+  );
+
+  const runCoachAction = useCallback(
+    (action: CoachAction, opts?: { navigate?: boolean }) => {
+      const navigate = opts?.navigate ?? action.type !== "set_limit";
+      if (action.type === "set_limit") {
+        const key = inferLimitFromLabel(action.target || "app");
+        const mins = Math.max(5, Number(action.mins) || key.softDailyMins);
+        const result = limitsApi.add({
+          ...key,
+          softDailyMins: mins,
+          mode: action.mode === "hard" ? "hard" : "soft",
+          isPro: auth.isPro,
+        });
+        if (!result.ok) {
+          toast.showToast(
+            "Free includes one limit",
+            `You already have ${result.existingLabel}. Upgrade for more.`,
+          );
+          setSettingsTab("pro");
+          go("settings");
+          return;
+        }
+        toast.showToast("Limit set", `${key.label} · ${mins}m ${action.mode === "hard" ? "hard" : "soft"}`);
+        void systemNotify("Limit set", `${key.label} is now ${mins} minutes a day.`);
+        if (navigate) go("limits");
+        return;
+      }
+      if (action.type === "start_focus") {
+        beginFocus(action.minutes ?? 25, "Coach focus", { stay: !navigate });
+        return;
+      }
+      if (action.type === "start_break") {
+        beginFocus(action.minutes ?? 5, "Reset", { stay: !navigate });
+        return;
+      }
+      if (action.type === "create_task" && action.title) {
+        tasks.add(action.title);
+        go("desk");
+        return;
+      }
+      if (action.type === "open_focus" || action.screen === "focus") {
+        go("focus");
+        return;
+      }
+      if (action.type === "open_attention" || action.screen === "attention" || action.screen === "limits") {
+        go("limits");
+        return;
+      }
+      if (action.type === "open_tasks" || action.screen === "tasks" || action.screen === "desk") {
+        go("desk");
+        return;
+      }
+      if (action.type === "open_chat") {
+        go("coach");
+      }
+    },
+    [auth.isPro, beginFocus, go, limitsApi, tasks, toast],
   );
 
   const runMove = useCallback(
@@ -418,9 +620,10 @@ function Shell() {
         return;
       }
       if (goTo === "brief") {
-        void refreshBrief();
-        path.completeQuest("brief");
-        toast.showToast("Note requested", "Today’s note is refreshing.");
+        void refreshBrief().then((next) => {
+          if (next?.headline) toast.showToast("Note ready", next.headline);
+          else toast.showToast("Note unavailable", "Try again in a moment.");
+        });
         return;
       }
       if (goTo === "evening") {
@@ -499,12 +702,6 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [beginFocus, breathPending, focus, paletteOpen, quickMoment, recover]);
 
-  async function syncNow() {
-    const result = await syncCategoryAggregates();
-    toast.showToast(result.ok ? "Synced" : "Sync skipped", result.message);
-    notify(result.ok ? "Synced to Nova cloud" : "Sync didn’t finish", result.message, "sync");
-  }
-
   const paletteActions: PaletteAction[] = [
     {
       id: "next",
@@ -513,8 +710,15 @@ function Shell() {
       hint: nextMove.title,
       run: () => runMove(nextMove, "primary"),
     },
-    { id: "now", group: "Go", label: "Open Now", hint: "home", run: () => go("now") },
-    { id: "focus", group: "Go", label: "Open Focus", run: () => go("focus") },
+    { id: "now", group: "Go", label: "Open Watch", hint: "home", run: () => go("now") },
+    {
+      id: "protect",
+      group: "Go",
+      label: "Open Protect",
+      hint: "focus + limits",
+      run: () => go(focus.isRunning ? "focus" : "limits"),
+    },
+    { id: "focus", group: "Go", label: "Open Focus timer", run: () => go("focus") },
     { id: "limits", group: "Go", label: "Open Limits", run: () => go("limits") },
     { id: "desk", group: "Go", label: "Open Desk", run: () => go("desk") },
     { id: "coach", group: "Go", label: "Open Coach", run: () => go("coach") },
@@ -524,7 +728,15 @@ function Shell() {
     { id: "f50", group: "Focus", label: "Start 50m maker", run: () => beginFocus(50, "Maker") },
     { id: "moment", group: "Capture", label: "Quick moment", hint: "Ctrl+Shift+M", run: () => setQuickMoment(true) },
     { id: "brief", group: "Coach", label: "Refresh day brief", run: () => void refreshBrief() },
-    { id: "sync", group: "Account", label: "Sync today to cloud", run: () => void syncNow() },
+    {
+      id: "devices",
+      group: "Account",
+      label: "Linked devices",
+      run: () => {
+        setSettingsTab("devices");
+        go("settings");
+      },
+    },
     {
       id: "prioritize",
       group: "Coach",
@@ -592,10 +804,21 @@ function Shell() {
           (auth.session.user.user_metadata?.full_name as string | undefined) ??
           null
         }
-        onDone={async () => {
+        onDone={async (result) => {
+          schedule.hydrate(loadSchedulePrefs());
+          if (result.intention) intentions.add(result.intention);
+          if (result.limit) {
+            limitsApi.add({
+              ...result.limit,
+              mode: "soft",
+              isPro: auth.isPro,
+              sessionMins: 40,
+            });
+          }
           await auth.refreshProfile();
-          setMode("now");
           toast.showToast("Welcome in", "Your desk is ready.");
+          if (result.startFocus) beginFocus(25, result.intention || "Focus block");
+          else setMode("now");
         }}
       />
     );
@@ -643,33 +866,6 @@ function Shell() {
         />
       ) : null}
 
-      {nudges.active?.kind === "hard" ? (
-        <HardNudgeOverlay
-          nudge={nudges.active}
-          onStayAway={() => {
-            pushLedger({ kind: "nudge", label: nudges.active?.label ?? "app", response: "stayed" });
-            nudges.dismiss();
-          }}
-          onUnlock={(reason) => {
-            const ok = Boolean(nudges.hardUnlock(reason));
-            if (ok) {
-              pushLedger({
-                kind: "nudge",
-                label: nudges.active?.label ?? "app",
-                response: "unlocked",
-                note: reason,
-              });
-            }
-            return ok;
-          }}
-          onFocus={() => {
-            pushLedger({ kind: "nudge", label: nudges.active?.label ?? "app", response: "focused" });
-            nudges.dismiss();
-            startFocus("Hard boundary → focus");
-          }}
-        />
-      ) : null}
-
       {recap ? (
         <FocusRecap
           session={recap}
@@ -684,7 +880,7 @@ function Shell() {
             if (note && note !== recap.title) intentions.add(`Recap: ${note}`);
             const s = recap;
             setRecap(null);
-            finishFocusRewards(s);
+            finishFocusRewards(s, { note, pull });
             if (recapPullIsDistracting(pull)) setRecover({ pull, note });
           }}
         />
@@ -745,22 +941,29 @@ function Shell() {
           Nova
         </button>
         <nav className="os-nav" aria-label="Primary">
-          {NAV.map(({ id, label, hint }) => (
-            <button
-              key={id}
-              type="button"
-              className={mode === id ? "active" : ""}
-              title={hint}
-              aria-current={mode === id ? "page" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                go(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          {NAV.map(({ id, label, hint }) => {
+            const active = navActive(mode) === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={active ? "active" : ""}
+                title={hint}
+                aria-current={active ? "page" : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (id === "protect") {
+                    go(focus.isRunning ? "focus" : "limits");
+                    return;
+                  }
+                  go(id === "now" ? "now" : id === "coach" ? "coach" : "settings");
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
         </nav>
         <div className="os-right">
           {!online ? <span className="os-offline">Offline · desk still works</span> : null}
@@ -770,7 +973,7 @@ function Shell() {
             onMarkRead={notifs.markRead}
             onMarkAll={notifs.markAllRead}
           />
-          <button type="button" className="os-live" title="Jump to Now" onClick={() => go("now")}>
+          <button type="button" className="os-live" title="Jump to Watch" onClick={() => go("now")}>
             {liveLabel}
           </button>
         </div>
@@ -781,7 +984,7 @@ function Shell() {
           <strong>{nextMove.kicker}</strong>
           {" · "}
           {nextMove.title}
-          {mode !== "now" ? ` · ${NAV.find((n) => n.id === mode)?.hint ?? ""}` : ""}
+          {mode !== "now" ? ` · ${NAV.find((n) => n.id === navActive(mode))?.hint ?? ""}` : ""}
         </span>
         <div className="os-strip-actions">
           {focus.isRunning ? (
@@ -836,7 +1039,6 @@ function Shell() {
           ) : (
           <NowView
             summary={today.summary}
-            week={today.week}
             brief={brief}
             name={auth.profile?.full_name ?? null}
             focusActive={focus.isRunning}
@@ -844,7 +1046,6 @@ function Shell() {
             remainingSec={focus.remainingSec}
             focusTodayCount={focusTodayCount}
             intentions={intentions.items}
-            tasks={tasks.tasks}
             limits={limitsApi.limits}
             path={path.state}
             nextMove={nextMove}
@@ -853,46 +1054,102 @@ function Shell() {
               dismissHowItWorks();
               setShowHow(false);
             }}
+            showTitlePrompt={
+              showTitlePrompt &&
+              !showHow &&
+              Boolean(today.privacy) &&
+              !today.privacy?.captureTitles &&
+              ((today.summary?.byCategory.find((c) => c.categoryId === "browser")?.durationMs ?? 0) >=
+                8 * 60_000 ||
+                /chrome|msedge|edge|firefox|brave|opera|arc/i.test(today.summary?.currentApp ?? ""))
+            }
+            onEnableTitles={() => {
+              dismissTitlePrompt();
+              setShowTitlePrompt(false);
+              void today.updatePrivacy("capture_titles", true).then(
+                () => toast.showToast("Titles on", "YouTube vs Docs will show in Watch. Titles stay on this PC."),
+                (err: unknown) =>
+                  toast.showToast(
+                    "Couldn’t enable titles",
+                    err instanceof Error ? err.message : "Try Privacy settings.",
+                  ),
+              );
+            }}
+            onDismissTitlePrompt={() => {
+              dismissTitlePrompt();
+              setShowTitlePrompt(false);
+            }}
             onNextPrimary={() => runMove(nextMove, "primary")}
             onNextSecondary={() => runMove(nextMove, "secondary")}
-            onCompleteQuest={path.completeQuest}
-            onCompleteEvening={() => path.completeArc("evening")}
-            onCompleteSleep={() => path.completeArc("sleep")}
-            onStartFocus={() => startFocus(protecting ?? undefined)}
-            onOpenCoach={() => openCoach()}
+            onStartFocus={(title) => startFocus(title ?? protecting ?? undefined)}
+            onOpenCoach={(prompt) => openCoach(prompt)}
             onOpenDesk={() => go("desk")}
             onOpenFocus={() => go("focus")}
             onOpenLimits={() => go("limits")}
-            onOpenReport={() => {
-              setSettingsTab("report");
-              go("settings");
-            }}
             streaks={streaks}
             onAddIntention={intentions.add}
             onToggleIntention={intentions.toggle}
             onRefreshBrief={() => void refreshBrief()}
             briefBusy={briefBusy}
-            sessionMins={fgSession.sessionMins}
             onProtectDistractor={protectApp}
           />
           )}
         </div>
 
-        <div hidden={mode !== "focus"}>
-          <FocusView
-            active={focus.active}
-            remainingSec={focus.remainingSec}
-            paused={focus.paused}
-            history={focus.history}
-            streakDays={streaks.focusStreakDays}
-            currentApp={today.summary?.currentApp ?? null}
-            protecting={protecting}
-            onStart={(mins, title) => beginFocus(mins, title ?? protecting ?? "Focus block")}
-            onStop={focus.stop}
-            onTogglePause={focus.togglePause}
-            onAddMinutes={focus.addMinutes}
-            onRename={focus.rename}
-          />
+        <div hidden={mode !== "focus" && mode !== "limits"}>
+          <ProtectView
+            tab={mode === "limits" ? "limits" : "focus"}
+            onTab={(tab) => go(tab)}
+          >
+            {mode === "limits" ? (
+              <LimitsView
+                limits={limitsApi.limits}
+                summary={today.summary}
+                isPro={auth.isPro}
+                hours={schedule.prefs}
+                onSaveHours={schedule.save}
+                onNeedPro={() => {
+                  setSettingsTab("pro");
+                  go("settings");
+                }}
+                onAdd={(input) => {
+                  const before = limitsApi.limits.filter((l) => l.enabled).length;
+                  const result = limitsApi.add({
+                    ...input,
+                    isPro: auth.isPro,
+                    sessionMins: 40,
+                  });
+                  if (!result.ok) return result;
+                  if (before === 0) {
+                    celebrate(
+                      "limit",
+                      "Limit set",
+                      `${input.label} now has a soft daily. Soft taps never close the app.`,
+                    );
+                    void systemNotify("Limit set", `${input.label} soft limit is live.`);
+                  }
+                  return result;
+                }}
+                onUpdate={limitsApi.update}
+                onRemove={limitsApi.remove}
+              />
+            ) : (
+              <FocusView
+                active={focus.active}
+                remainingSec={focus.remainingSec}
+                paused={focus.paused}
+                history={focus.history}
+                streakDays={streaks.focusStreakDays}
+                currentApp={today.summary?.currentApp ?? null}
+                protecting={protecting}
+                onStart={(mins, title) => beginFocus(mins, title ?? protecting ?? "Focus block")}
+                onStop={focus.stop}
+                onTogglePause={focus.togglePause}
+                onAddMinutes={focus.addMinutes}
+                onRename={focus.rename}
+              />
+            )}
+          </ProtectView>
         </div>
 
         <div hidden={mode !== "desk"}>
@@ -921,32 +1178,6 @@ function Shell() {
           </div>
         </div>
 
-        <div hidden={mode !== "limits"}>
-          <LimitsView
-            limits={limitsApi.limits}
-            summary={today.summary}
-            isPro={auth.isPro}
-            onAdd={(input) => {
-              const before = limitsApi.limits.length;
-              limitsApi.add({
-                ...input,
-                isPro: auth.isPro,
-                sessionMins: 40,
-              });
-              if (before === 0) {
-                celebrate(
-                  "limit",
-                  "Boundary set",
-                  `${input.label} now has a soft daily. Soft nudges never block alone.`,
-                );
-                void systemNotify("Limit set", `${input.label} soft boundary is live.`);
-              }
-            }}
-            onUpdate={limitsApi.update}
-            onRemove={limitsApi.remove}
-          />
-        </div>
-
         <div hidden={mode !== "coach"}>
           {!online ? (
             <StatusPage
@@ -955,7 +1186,7 @@ function Shell() {
               extra={<p className="status-hint">Focus still works without the cloud.</p>}
               actions={[
                 { label: "Start 25m focus", onClick: () => beginFocus(25, "Offline focus") },
-                { label: "Back to Now", kind: "quiet", onClick: () => go("now") },
+                { label: "Back to Watch", kind: "quiet", onClick: () => go("now") },
               ]}
             />
           ) : (
@@ -967,8 +1198,14 @@ function Shell() {
             personality={auth.profile?.ai_personality}
             isPro={auth.isPro}
             limits={limitsApi.limits}
+            occupation={auth.profile?.occupation}
+            workStartTime={schedule.prefs.workStartTime}
+            workEndTime={schedule.prefs.workEndTime}
+            sessionMins={fgSession.sessionMins}
+            week={today.week}
             seedPrompt={coachSeed}
             onSeedConsumed={() => setCoachSeed(null)}
+            onAction={runCoachAction}
           />
           )}
         </div>
@@ -979,7 +1216,7 @@ function Shell() {
               <div>
                 <p className="mode-kicker">You</p>
                 <h1>How Nova behaves here</h1>
-                <p className="mode-sub">Voice, privacy, plan, and the loop — all on this PC.</p>
+                <p className="mode-sub">Watch · Protect · Coach — voice and privacy on this PC.</p>
               </div>
             </header>
             <div className="settings-tabs wrap">
@@ -987,6 +1224,7 @@ function Shell() {
                 [
                   ["privacy", "Privacy"],
                   ["account", "Account"],
+                  ["devices", "Devices"],
                   ["report", "Report"],
                   ["buddy", "Buddy"],
                   ["pro", "Pro"],
@@ -1013,6 +1251,7 @@ function Shell() {
                   notify(title, body, "sync");
                   toast.showToast(title, body);
                 }}
+                onOpenDevices={() => setSettingsTab("devices")}
               />
             ) : null}
 
@@ -1022,10 +1261,24 @@ function Shell() {
                 email={auth.session.user.email ?? ""}
                 isPro={auth.isPro}
                 personality={auth.profile?.ai_personality}
-                onSync={() => void syncNow()}
+                onOpenDevices={() => setSettingsTab("devices")}
                 onSignOut={() => void auth.signOut()}
                 onOpenVoice={() => setSettingsTab("personalize")}
                 onOpenPro={() => setSettingsTab("pro")}
+              />
+            ) : null}
+
+            {settingsTab === "devices" ? (
+              <DevicesView
+                userId={auth.session.user.id}
+                isPro={auth.isPro}
+                localSummary={today.summary}
+                localWeek={today.week}
+                linkOn={Boolean(today.privacy?.categorySync)}
+                onToggleLink={async (next) => {
+                  await today.updatePrivacy("category_sync", next);
+                }}
+                onNeedPro={() => setSettingsTab("pro")}
               />
             ) : null}
 
@@ -1046,7 +1299,21 @@ function Shell() {
             {settingsTab === "buddy" ? <BuddyView userId={auth.session.user.id} /> : null}
 
             {settingsTab === "pro" ? (
-              <PaywallView isPro={auth.isPro} onBack={() => setSettingsTab("account")} />
+              <PaywallView
+                isPro={auth.isPro}
+                userId={auth.session.user.id}
+                onBack={() => setSettingsTab("account")}
+                onRefreshPro={() => auth.refreshProfile()}
+                onUnlocked={() => {
+                  celebrate(
+                    "path",
+                    "You’re on Pro",
+                    "Hard limits and extra reminders are unlocked on this PC.",
+                  );
+                  toast.showToast("You’re on Pro", "Hard limits are unlocked on this desk.");
+                  void systemNotify("You’re on Pro", "Hard limits are unlocked on this PC.");
+                }}
+              />
             ) : null}
 
             {settingsTab === "activity" ? <ActivityView /> : null}

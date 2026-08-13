@@ -1,8 +1,12 @@
 mod category;
 mod db;
 mod foreground;
+mod idle;
+mod nudge;
+mod overlay;
 mod sampler;
 
+use nudge::{LiveSession, NudgeRuntime, NudgeSnapshot};
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
@@ -16,6 +20,8 @@ use tauri_plugin_autostart::MacosLauncher;
 pub struct AppState {
   pub db: Mutex<db::Database>,
   pub capture_titles: Mutex<bool>,
+  pub live_session: Mutex<LiveSession>,
+  pub nudge_snapshot: Mutex<NudgeSnapshot>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -26,6 +32,8 @@ pub struct TodaySummary {
   pub by_app: Vec<AppUsageRow>,
   pub by_category: Vec<CategoryUsageRow>,
   pub current_app: Option<String>,
+  #[serde(default)]
+  pub running_apps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,7 +67,9 @@ fn get_today_summary(state: State<'_, Arc<AppState>>) -> Result<TodaySummary, St
   let current = foreground::get_foreground_app(capture)
     .ok()
     .map(|a| a.process_name);
-  db.today_summary(current).map_err(|e| e.to_string())
+  let mut summary = db.today_summary(current).map_err(|e| e.to_string())?;
+  summary.running_apps = foreground::running_process_names();
+  Ok(summary)
 }
 
 #[tauri::command]
@@ -109,8 +119,58 @@ fn get_week_trend(state: State<'_, Arc<AppState>>) -> Result<Vec<db::DayTrendRow
   db.week_trend().map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn show_hard_overlay(app: AppHandle, nudge: serde_json::Value) -> Result<(), String> {
+  overlay::show(&app, nudge)
+}
+
+#[tauri::command]
+fn hide_hard_overlay(app: AppHandle) -> Result<(), String> {
+  overlay::hide(&app)
+}
+
+#[tauri::command]
+fn get_hard_nudge() -> Option<serde_json::Value> {
+  overlay::last_nudge()
+}
+
+#[tauri::command]
+fn set_nudge_snapshot(state: State<'_, Arc<AppState>>, snapshot: NudgeSnapshot) -> Result<(), String> {
+  nudge::replace_snapshot(&state.nudge_snapshot, snapshot);
+  Ok(())
+}
+
+#[tauri::command]
+fn get_nudge_runtime(state: State<'_, Arc<AppState>>) -> NudgeRuntime {
+  nudge::current_runtime(&state.nudge_snapshot)
+}
+
+#[tauri::command]
+fn nudge_unlock_hard(
+  app: AppHandle,
+  state: State<'_, Arc<AppState>>,
+  limit_id: String,
+) -> Result<NudgeRuntime, String> {
+  let runtime = nudge::unlock_hard(&state.nudge_snapshot, &limit_id, 15);
+  let _ = overlay::hide(&app);
+  let _ = app.emit("nova://nudge-runtime", &runtime);
+  Ok(runtime)
+}
+
+#[tauri::command]
+fn nudge_extend_soft(
+  app: AppHandle,
+  state: State<'_, Arc<AppState>>,
+  limit_id: String,
+) -> Result<NudgeRuntime, String> {
+  let runtime = nudge::extend_soft(&state.nudge_snapshot, &limit_id, 5);
+  let _ = app.emit("nova://nudge-runtime", &runtime);
+  Ok(runtime)
+}
+
 fn show_main_window(app: &AppHandle) {
   if let Some(window) = app.get_webview_window("main") {
+    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
   }
@@ -123,10 +183,13 @@ pub fn run() {
     .get_settings()
     .map(|s| s.capture_titles)
     .unwrap_or(false);
+  let snapshot = nudge::load_snapshot();
 
   let state = Arc::new(AppState {
     db: Mutex::new(database),
     capture_titles: Mutex::new(capture_titles),
+    live_session: Mutex::new(LiveSession::default()),
+    nudge_snapshot: Mutex::new(snapshot),
   });
 
   tauri::Builder::default()
@@ -140,16 +203,17 @@ pub fn run() {
     .setup(move |app| {
       let handle = app.handle().clone();
       sampler::start(handle.clone(), state.clone());
+      nudge::start(handle.clone(), state.clone());
 
       let open_i = MenuItem::with_id(app, "open", "Open Nova", true, None::<&str>)?;
       let focus_i = MenuItem::with_id(app, "focus", "Start 25m focus", true, None::<&str>)?;
-      let now_i = MenuItem::with_id(app, "now", "Go to Now", true, None::<&str>)?;
+      let now_i = MenuItem::with_id(app, "now", "Go to Watch", true, None::<&str>)?;
       let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
       let menu = Menu::with_items(app, &[&open_i, &focus_i, &now_i, &quit_i])?;
 
-      let _tray = TrayIconBuilder::new()
+      let _tray = TrayIconBuilder::with_id("nova")
         .menu(&menu)
-        .tooltip("Nova Desktop — Attention OS")
+        .tooltip("Nova — Watch · Protect · Coach")
         .icon(app.default_window_icon().unwrap().clone())
         .on_menu_event(|app, event| match event.id.as_ref() {
           "open" | "now" => {
@@ -183,6 +247,10 @@ pub fn run() {
             let _ = window_clone.hide();
           }
         });
+        let hidden = std::env::args().any(|a| a == "--hidden");
+        if hidden {
+          let _ = window.hide();
+        }
       }
 
       Ok(())
@@ -193,7 +261,14 @@ pub fn run() {
       set_privacy_setting,
       get_device_id,
       get_category_breakdown_for_sync,
-      get_week_trend
+      get_week_trend,
+      show_hard_overlay,
+      hide_hard_overlay,
+      get_hard_nudge,
+      set_nudge_snapshot,
+      get_nudge_runtime,
+      nudge_unlock_hard,
+      nudge_extend_soft
     ])
     .run(tauri::generate_context!())
     .expect("error while running Nova Desktop");

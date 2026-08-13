@@ -9,7 +9,6 @@ import {
   type Session,
 } from "../lib/supabase";
 import { fetchIsPro } from "../lib/subscription";
-import { registerDesktopDevice } from "../lib/sync";
 
 export type AuthState = {
   ready: boolean;
@@ -36,8 +35,6 @@ export function useAuth(): AuthState & {
       setIsPro(false);
       return;
     }
-
-    void registerDesktopDevice();
 
     const [p, pro] = await Promise.all([
       fetchProfile(next.user.id),

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { extendSoft, unlockHard } from "../lib/limits";
 import {
-  evaluateLimits,
-  extendSoft,
-  markNudgeShown,
-  unlockHard,
-  type EvaluationHit,
-} from "../lib/limits";
+  agentExtendSoft,
+  agentUnlockHard,
+  fetchNudgeRuntime,
+  onNudgeHit,
+  onNudgeRuntime,
+  syncNudgeSnapshot,
+} from "../lib/nudgeAgent";
 import {
   loadNudgeRuntime,
   loadSchedulePrefs,
@@ -14,21 +16,17 @@ import {
   type AppLimit,
   type NudgeRuntime,
 } from "../lib/storage";
-import type { TodaySummary } from "../lib/native";
 
 export function useNudgeEngine(opts: {
   limits: AppLimit[];
-  summary: TodaySummary | null;
   focusActive: boolean;
-  sessionMins?: number;
   onNotify?: (title: string, body: string) => void;
 }) {
   const [active, setActive] = useState<ActiveNudge | null>(null);
   const [runtime, setRuntime] = useState<NudgeRuntime>(() => loadNudgeRuntime());
-  const prefs = useRef(loadSchedulePrefs());
-  const shownIds = useRef(new Set<string>());
   const onNotifyRef = useRef(opts.onNotify);
   onNotifyRef.current = opts.onNotify;
+  const shownIds = useRef(new Set<string>());
 
   const persistRuntime = useCallback((next: NudgeRuntime) => {
     setRuntime(next);
@@ -36,56 +34,58 @@ export function useNudgeEngine(opts: {
   }, []);
 
   useEffect(() => {
-    if (active) return;
-    prefs.current = loadSchedulePrefs();
-    const hit = evaluateLimits({
+    void fetchNudgeRuntime().then((next) => {
+      if (next) persistRuntime(next);
+    });
+  }, [persistRuntime]);
+
+  useEffect(() => {
+    void syncNudgeSnapshot({
       limits: opts.limits,
-      summary: opts.summary,
-      prefs: prefs.current,
+      prefs: loadSchedulePrefs(),
       focusActive: opts.focusActive,
       runtime,
-      sessionMins: opts.sessionMins,
     });
-    if (!hit) return;
+  }, [opts.limits, opts.focusActive, runtime]);
 
-    const dedupe = `${hit.limit.id}:${hit.kind}:${hit.level}:${hit.trigger}`;
-    if (shownIds.current.has(dedupe)) return;
-    shownIds.current.add(dedupe);
-    window.setTimeout(() => shownIds.current.delete(dedupe), 60_000);
-
-    const nudge: ActiveNudge = {
-      id: `nudge-${crypto.randomUUID()}`,
-      limitId: hit.limit.id,
-      target: hit.limit.target,
-      label: hit.limit.label,
-      kind: hit.kind,
-      level: hit.level,
-      title: hit.title,
-      body: hit.body,
-      trigger: hit.trigger,
-      createdAt: new Date().toISOString(),
-      usedMins: hit.usedMins,
-      softMins: hit.softMins,
-      hardMins: hit.hardMins,
+  useEffect(() => {
+    let unlistenHit: (() => void) | undefined;
+    let unlistenRt: (() => void) | undefined;
+    void onNudgeHit((payload) => {
+      if (payload.runtime) persistRuntime(payload.runtime);
+      const dedupe = `${payload.nudge.limitId}:${payload.nudge.kind}:${payload.nudge.level}:${payload.nudge.trigger}`;
+      if (shownIds.current.has(dedupe)) return;
+      shownIds.current.add(dedupe);
+      window.setTimeout(() => shownIds.current.delete(dedupe), 60_000);
+      setActive(payload.nudge);
+      onNotifyRef.current?.(payload.nudge.title, payload.nudge.body);
+    }).then((fn) => {
+      unlistenHit = fn;
+    });
+    void onNudgeRuntime((next) => persistRuntime(next)).then((fn) => {
+      unlistenRt = fn;
+    });
+    return () => {
+      unlistenHit?.();
+      unlistenRt?.();
     };
-    persistRuntime(markNudgeShown(runtime, hit));
-    setActive(nudge);
-    onNotifyRef.current?.(nudge.title, nudge.body);
-  }, [opts.limits, opts.summary, opts.focusActive, opts.sessionMins, runtime, active, persistRuntime]);
+  }, [persistRuntime]);
 
   const dismiss = useCallback(() => setActive(null), []);
 
   const snoozeFive = useCallback(() => {
     if (!active) return;
     persistRuntime(extendSoft(runtime, active.limitId, 5));
+    void agentExtendSoft(active.limitId);
     setActive(null);
   }, [active, persistRuntime, runtime]);
 
   const hardUnlock = useCallback(
     (reason: string) => {
-      if (!active || active.kind !== "hard") return;
+      if (!active || active.kind !== "hard") return false;
       if (reason.trim().length < 3) return false;
       persistRuntime(unlockHard(runtime, active.limitId, 15));
+      void agentUnlockHard(active.limitId);
       setActive(null);
       return true;
     },
@@ -100,5 +100,3 @@ export function useNudgeEngine(opts: {
     runtime,
   };
 }
-
-export type { EvaluationHit };

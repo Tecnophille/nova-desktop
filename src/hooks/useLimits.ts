@@ -10,6 +10,10 @@ import {
 } from "../lib/storage";
 import { defaultHardMins } from "../lib/limits";
 
+export type AddLimitResult =
+  | { ok: true; limit: AppLimit }
+  | { ok: false; code: "free-cap"; existingLabel: string };
+
 export function useLimits() {
   const [limits, setLimits] = useState<AppLimit[]>(() => loadLimits());
 
@@ -28,7 +32,7 @@ export function useLimits() {
       schedule?: LimitSchedule;
       sessionMins?: number;
       isPro?: boolean;
-    }) => {
+    }): AddLimitResult => {
       const soft = Math.max(5, Math.round(input.softDailyMins));
       const mode = !input.isPro && input.mode === "hard" ? "soft" : (input.mode ?? "soft");
       const limit: AppLimit = {
@@ -43,12 +47,23 @@ export function useLimits() {
         enabled: true,
         schedule: input.schedule ?? "always",
       };
-      let next = limits.filter((l) => !(l.kind === limit.kind && l.target === limit.target));
-      // Free: keep a single soft limit
-      if (!input.isPro) {
-        next = [];
+
+      const same = limits.find((l) => l.kind === limit.kind && l.target === limit.target);
+      if (same) {
+        const updated = { ...same, ...limit, id: same.id };
+        persist(limits.map((l) => (l.id === same.id ? updated : l)));
+        return { ok: true, limit: updated };
       }
-      persist([limit, ...next]);
+
+      if (!input.isPro) {
+        const existing = limits.find((l) => l.enabled && l.mode !== "off");
+        if (existing) {
+          return { ok: false, code: "free-cap", existingLabel: existing.label };
+        }
+      }
+
+      persist([limit, ...limits]);
+      return { ok: true, limit };
     },
     [limits, persist],
   );

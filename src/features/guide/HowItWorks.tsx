@@ -1,6 +1,6 @@
 import { TeachLoop } from "../delight/TeachLoop";
 
-/** First-run explainer — three steps, then gone. */
+/** First-run explainer — three moves, then gone. */
 export function HowItWorks({ onDismiss }: { onDismiss: () => void }) {
   return (
     <aside className="how-card" aria-label="How Nova works">
@@ -10,21 +10,24 @@ export function HowItWorks({ onDismiss }: { onDismiss: () => void }) {
           Got it
         </button>
       </div>
-      <div className="how-gifs">
+      <p className="how-one-liner">
+        Nova watches this PC, shows what’s taking time, then protects it with you.
+      </p>
+      <div className="how-gifs three">
         <div>
           <TeachLoop scene="day" size="sm" />
           <strong>Watch</strong>
-          <span>Nova sees this PC. Local unless you sync.</span>
+          <span>Apps eating time — even if they’re running in the background.</span>
         </div>
         <div>
           <TeachLoop scene="soft" size="sm" />
-          <strong>Limit</strong>
-          <span>A tap, not a lock.</span>
+          <strong>Protect</strong>
+          <span>Focus timer + limits. Soft toast. Hard stays on top.</span>
         </div>
         <div>
-          <TeachLoop scene="focus" size="sm" />
-          <strong>Focus</strong>
-          <span>Protect a stretch, then recap.</span>
+          <TeachLoop scene="coach" size="sm" />
+          <strong>Coach</strong>
+          <span>Ask when you want a second opinion.</span>
         </div>
       </div>
     </aside>

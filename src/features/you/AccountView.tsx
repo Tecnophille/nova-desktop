@@ -11,7 +11,7 @@ export function AccountView({
   email,
   isPro,
   personality,
-  onSync,
+  onOpenDevices,
   onSignOut,
   onOpenVoice,
   onOpenPro,
@@ -20,7 +20,7 @@ export function AccountView({
   email: string;
   isPro: boolean;
   personality?: string | null;
-  onSync: () => void;
+  onOpenDevices: () => void;
   onSignOut: () => void;
   onOpenVoice: () => void;
   onOpenPro: () => void;
@@ -47,10 +47,10 @@ export function AccountView({
             </div>
           </div>
         </div>
-        <p className="muted">Same account as Nova mobile. Timelines stay on this PC unless you sync.</p>
+        <p className="muted">This PC works on its own. Link other devices with Pro.</p>
         <div className="account-actions">
-          <button type="button" className="btn btn-primary" onClick={onSync}>
-            Sync today
+          <button type="button" className="btn btn-primary" onClick={onOpenDevices}>
+            Linked devices
           </button>
           <button type="button" className="btn btn-quiet" onClick={onSignOut}>
             Sign out

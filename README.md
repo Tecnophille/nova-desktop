@@ -24,7 +24,7 @@ Not a dashboard. One calm surface for focus, coaching, limits, and real desktop 
 | System toasts | Windows notifications for focus, nudges, tips, path wins |
 | Tray | Open · Start 25m focus · Go to Now · Quit |
 | Delight | Celebrations, streaks, soft chime (toggleable) |
-| Parity extras | Weekly report, buddy, paywall link, moments, export |
+| Parity extras | Weekly report, buddy, desktop Stripe Pro, moments, export |
 
 **Platform note:** Desktop hard mode is high-friction overlay + unlock — Windows cannot OS-kill other apps like Android Accessibility.
 
@@ -37,7 +37,8 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 npm run tauri:dev
 ```
 
-Apply `docs/migrations/011_desktop_companion.sql` for Windows device + day-summary sync.
+Apply `docs/migrations/011_desktop_companion.sql` for Windows device + day-summary sync.  
+For desktop-buyable Pro: `docs/migrations/012_desktop_billing.sql` + [docs/billing.md](docs/billing.md).
 
 ## Stack
 

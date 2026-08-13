@@ -1,8 +1,9 @@
 import { energySignal } from "./insights";
+import { isEveningNow, isSleepSilent } from "./limits";
 import type { TodaySummary } from "./native";
 import { allQuestsDone, nextIncompleteQuest, type TodayQuestState } from "./path";
 import { isLikelyDistractor } from "./protect";
-import type { AppLimit, Intention, Task } from "./storage";
+import type { AppLimit, Intention, SchedulePrefs, Task } from "./storage";
 
 export type NextGo =
   | "focus"
@@ -52,8 +53,8 @@ export function buildNextMove(opts: {
   limits: AppLimit[];
   sessionMins: number;
   focusTodayCount: number;
+  schedule?: SchedulePrefs;
 }): NextMove {
-  const hour = new Date().getHours();
   const openTasks = opts.tasks.filter((t) => t.status !== "done");
   const openIntentions = opts.intentions.filter((i) => !i.done);
   const protecting = openIntentions[0]?.text ?? openTasks[0]?.title;
@@ -77,8 +78,8 @@ export function buildNextMove(opts: {
       id: "limit-stretch",
       kicker: "This stretch",
       title: `${opts.sessionMins} minutes on ${current}`,
-      why: "A soft limit only reminds you — it does not lock the app.",
-      primary: "Set a reminder limit",
+      why: "A soft limit only reminds you — it does not close the app.",
+      primary: "Set a soft limit",
       go: "limits",
       protectLabel: current,
       secondaryLabel: "Start focus instead",
@@ -87,23 +88,23 @@ export function buildNextMove(opts: {
     };
   }
 
-  if (hour >= 21 && !opts.path.sleepDone) {
+  if (opts.schedule && isSleepSilent(opts.schedule) && !opts.path.sleepDone) {
     return {
       id: "sleep",
       kicker: "Night",
       title: "Quiet the nudges for sleep",
-      why: "Sleep silence stops reminders overnight so evening never feels like a lecture.",
+      why: `Sleep silence runs from ${opts.schedule.sleepStartTime} to ${opts.schedule.sleepEndTime}. Optional — never guilt.`,
       primary: "Protect tonight",
       go: "sleep",
     };
   }
 
-  if (hour >= 17 && !opts.path.eveningDone) {
+  if (opts.schedule && isEveningNow(opts.schedule) && !opts.path.eveningDone) {
     return {
       id: "evening",
       kicker: "Wind-down",
       title: "Close the work day",
-      why: "Mark evening when you are done chasing the desk. Optional — never guilt.",
+      why: `Work ended at ${opts.schedule.workEndTime}. Mark evening when you’re done chasing the desk.`,
       primary: "Mark evening done",
       go: "evening",
       secondaryLabel: "One more short focus",
@@ -131,8 +132,8 @@ export function buildNextMove(opts: {
     );
     return {
       id: "boundary",
-      kicker: "Boundary",
-      title: top ? `Limit ${top.displayName}` : "Set one gentle limit",
+      kicker: "Limit",
+      title: top ? `Limit ${top.displayName}` : "Set one soft limit",
       why: "Soft means Nova taps you near your daily minutes. You stay in control.",
       primary: top ? `Limit ${top.displayName}` : "Choose a limit",
       go: "limits",
@@ -160,9 +161,9 @@ export function buildNextMove(opts: {
   if (nextQ?.id === "focus") {
     return {
       id: "path-focus",
-      kicker: "Today’s loop",
+      kicker: "Today",
       title: protecting ? `One focus block on “${protecting}”` : "One focus block today",
-      why: "Note → limit → focus. That is the whole day loop.",
+      why: "Note → limit → focus. That is today’s loop.",
       primary: "Start 25 minutes",
       go: "focus",
       focusMins: 25,
@@ -205,7 +206,7 @@ export function buildNextMove(opts: {
       id: "clear",
       kicker: "Clear",
       title: "Today’s loop is done",
-      why: "You can start another block, or leave the desk quiet.",
+      why: "Start another focus block, or leave the desk quiet.",
       primary: "Another focus block",
       go: "focus",
       focusMins: 25,
@@ -217,8 +218,8 @@ export function buildNextMove(opts: {
   return {
     id: "default",
     kicker: "Ready",
-    title: current ? `Now on ${current}` : "This PC is listening",
-    why: "Use your apps as usual. When you want a boundary or a quiet block, Nova is here.",
+    title: current ? `Watching ${current}` : "This PC is being watched",
+    why: "Use your apps as usual. When you want a limit or a quiet block, Nova is here.",
     primary: "Start 25 minutes",
     go: "focus",
     focusMins: 25,

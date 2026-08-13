@@ -12,11 +12,19 @@ const MAX_SOFT_PER_DAY = 3;
 const COOLDOWN_MS = 45 * 60_000;
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-function toMinutes(hhmm: string | null | undefined, fallback: number): number {
+export function hhmmToMinutes(hhmm: string | null | undefined, fallback: number): number {
   if (!hhmm || typeof hhmm !== "string") return fallback;
   const [h, m] = hhmm.split(":").map(Number);
   if (!Number.isFinite(h)) return fallback;
   return (h ?? 0) * 60 + (m ?? 0);
+}
+
+function toMinutes(hhmm: string | null | undefined, fallback: number): number {
+  return hhmmToMinutes(hhmm, fallback);
+}
+
+export function nowMinutes(now = new Date()): number {
+  return now.getHours() * 60 + now.getMinutes();
 }
 
 export function isSleepSilent(prefs: SchedulePrefs, now = new Date()): boolean {
@@ -26,6 +34,12 @@ export function isSleepSilent(prefs: SchedulePrefs, now = new Date()): boolean {
   if (start === end) return false;
   if (start < end) return mins >= start && mins < end;
   return mins >= start || mins < end;
+}
+
+/** Past work end and not yet in the sleep-silence window. */
+export function isEveningNow(prefs: SchedulePrefs, now = new Date()): boolean {
+  if (isSleepSilent(prefs, now)) return false;
+  return nowMinutes(now) >= toMinutes(prefs.workEndTime, 17 * 60);
 }
 
 export function isLimitActiveNow(
@@ -223,10 +237,10 @@ export function evaluateLimits(opts: {
           usedMins,
           softMins,
           hardMins,
-          title: "Hard boundary",
+          title: "Hard limit",
           body: focusHard
-            ? `${limit.label} is gated while focus is live. Step away, or unlock with a reason for 15 minutes.`
-            : `You've used ${usedMins} min on ${limit.label} (hard limit ${hardMins} min). Unlock requires a reason — Nova won't shame you, but it will slow you down.`,
+            ? `${limit.label} is gated while focus is live. We don’t close the app — this stays on top. Step away, or unlock with a reason for 15 minutes.`
+            : `You've used ${usedMins} min on ${limit.label} (hard limit ${hardMins} min). This window stays on top. We don’t close the app — type a reason for 15 minutes, or start focus.`,
         };
       }
     }
@@ -238,7 +252,10 @@ export function evaluateLimits(opts: {
 export function markNudgeShown(runtime: NudgeRuntime, hit: EvaluationHit): NudgeRuntime {
   const now = new Date();
   const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const key = hit.kind === "hard" ? `${hit.limit.id}:hard` : `${hit.limit.id}:soft:${hit.level}`;
+  const key =
+    hit.kind === "hard"
+      ? `${hit.limit.id}:hard`
+      : `${hit.limit.id}:soft:${hit.level}:${hit.trigger}`;
   const next: NudgeRuntime = {
     ...runtime,
     lastShown: { ...runtime.lastShown, [key]: now.toISOString() },
@@ -293,4 +310,9 @@ export const APP_PRESETS: Array<{ target: string; label: string; softDailyMins: 
   { target: "discord", label: "Discord", softDailyMins: 45 },
   { target: "spotify", label: "Spotify", softDailyMins: 90 },
   { target: "steam", label: "Steam", softDailyMins: 30 },
+  { target: "clickup", label: "ClickUp", softDailyMins: 90 },
+  { target: "slack", label: "Slack", softDailyMins: 90 },
+  { target: "whatsapp", label: "WhatsApp", softDailyMins: 45 },
+  { target: "notion", label: "Notion", softDailyMins: 90 },
+  { target: "cursor", label: "Cursor", softDailyMins: 240 },
 ];

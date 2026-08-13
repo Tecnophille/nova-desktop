@@ -1,0 +1,10 @@
+# Minimal config so `supabase functions deploy` works from this repo.
+# Project ref + secrets live in the linked Nova mobile Supabase project.
+
+project_id = "nova-ai"
+
+[functions.desktop-billing]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
