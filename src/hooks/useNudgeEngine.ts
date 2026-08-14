@@ -20,6 +20,7 @@ import {
 export function useNudgeEngine(opts: {
   limits: AppLimit[];
   focusActive: boolean;
+  focusLockApp?: string | null;
   onNotify?: (title: string, body: string) => void;
 }) {
   const [active, setActive] = useState<ActiveNudge | null>(null);
@@ -44,9 +45,10 @@ export function useNudgeEngine(opts: {
       limits: opts.limits,
       prefs: loadSchedulePrefs(),
       focusActive: opts.focusActive,
+      focusLockApp: opts.focusLockApp ?? null,
       runtime,
     });
-  }, [opts.limits, opts.focusActive, runtime]);
+  }, [opts.limits, opts.focusActive, opts.focusLockApp, runtime]);
 
   useEffect(() => {
     let unlistenHit: (() => void) | undefined;

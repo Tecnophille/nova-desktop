@@ -54,7 +54,7 @@ export function useFocus(onCompleted?: (session: FocusSession) => void) {
     return () => window.clearInterval(tick);
   }, [active?.id, paused]);
 
-  const start = useCallback((durationMin: number, title = "Focus block") => {
+  const start = useCallback((durationMin: number, title = "Focus block", lockApp?: string | null) => {
     const session: FocusSession = {
       id: uid("focus"),
       title,
@@ -62,6 +62,7 @@ export function useFocus(onCompleted?: (session: FocusSession) => void) {
       startedAt: new Date().toISOString(),
       endedAt: null,
       completed: false,
+      lockApp: lockApp?.trim() || null,
     };
     setActive(session);
     setPaused(false);

@@ -228,7 +228,10 @@ export function evaluateLimits(opts: {
       const crossedHard = usedMins >= hardMins || (hardMins === 0 && onTarget);
       const focusHard = opts.focusActive && onTarget;
       const sessionHard = sessionLimit > 0 && (opts.sessionMins ?? 0) >= sessionLimit && onTarget;
-      if ((crossedHard || focusHard || sessionHard) && hardCooled && onTarget) {
+      const calendarLock =
+        limit.lockScope === "today" ||
+        (limit.lockScope === "until" && Boolean(limit.untilDate) && dateKey <= limit.untilDate!);
+      if ((crossedHard || focusHard || sessionHard || calendarLock) && hardCooled && onTarget) {
         hardHit = {
           limit,
           kind: "hard",
@@ -239,8 +242,12 @@ export function evaluateLimits(opts: {
           hardMins,
           title: "Hard limit",
           body: focusHard
-            ? `${limit.label} is gated while focus is live. We don’t close the app — this stays on top. Step away, or unlock with a reason for 15 minutes.`
-            : `You've used ${usedMins} min on ${limit.label} (hard limit ${hardMins} min). This window stays on top. We don’t close the app — type a reason for 15 minutes, or start focus.`,
+            ? `${limit.label} is paused while you focus elsewhere. Unlock 15 minutes with a reason, or stay off it.`
+            : calendarLock && limit.lockScope === "until" && limit.untilDate
+              ? `${limit.label} is paused until ${limit.untilDate}. Opening it again pauses it. Unlock 15 minutes with a reason.`
+              : calendarLock && limit.lockScope === "today"
+                ? `${limit.label} is paused for the rest of today. Opening it again pauses it. Unlock 15 minutes with a reason.`
+                : `You've used ${usedMins} min on ${limit.label}. The app is paused. Unlock 15 minutes with a reason, or start focus.`,
         };
       }
     }

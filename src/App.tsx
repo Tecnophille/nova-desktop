@@ -131,7 +131,11 @@ function Shell() {
   const [quickMoment, setQuickMoment] = useState(false);
   const [recap, setRecap] = useState<FocusSession | null>(null);
   const [recover, setRecover] = useState<{ pull: string; note: string } | null>(null);
-  const [breathPending, setBreathPending] = useState<{ mins: number; title: string } | null>(null);
+  const [breathPending, setBreathPending] = useState<{
+    mins: number;
+    title: string;
+    lockApp?: string | null;
+  } | null>(null);
   const [showHow, setShowHow] = useState(() => !howItWorksDismissed());
   const [showTitlePrompt, setShowTitlePrompt] = useState(() => !titlePromptDismissed());
   const briefFailNoted = useRef(false);
@@ -211,6 +215,7 @@ function Shell() {
   const nudges = useNudgeEngine({
     limits: limitsApi.limits,
     focusActive: focus.isRunning,
+    focusLockApp: focus.active?.lockApp ?? null,
     onNotify: onNudgeNotify,
   });
 
@@ -403,7 +408,11 @@ function Shell() {
   }, []);
 
   const beginFocus = useCallback(
-    (mins = 25, title = "Focus block", opts?: { stay?: boolean }) => {
+    (mins = 25, title = "Focus block", opts?: { stay?: boolean; lockApp?: string | null }) => {
+      const lockApp =
+        opts && "lockApp" in opts
+          ? opts.lockApp
+          : summaryRef.current?.currentApp ?? null;
       if (!opts?.stay) setMode("focus");
       if (focus.isRunning) {
         if (!opts?.stay) setMode("focus");
@@ -411,12 +420,20 @@ function Shell() {
         return;
       }
       if (breathEnabled() && !opts?.stay) {
-        setBreathPending({ mins, title });
+        setBreathPending({ mins, title, lockApp });
         return;
       }
-      focus.start(mins, title);
-      toast.showToast("Focus started", `${mins}m · ${title}`);
-      void systemNotify("Focus started", `${mins} minutes on the clock.`);
+      focus.start(mins, title, lockApp);
+      toast.showToast(
+        "Focus started",
+        lockApp ? `${mins}m on ${lockApp} — other pulls freeze` : `${mins}m · ${title}`,
+      );
+      void systemNotify(
+        "Focus started",
+        lockApp
+          ? `${mins} minutes. Other browsers, chat, and entertainment are frozen while you stay on ${lockApp}.`
+          : `${mins} minutes on the clock.`,
+      );
     },
     [focus, toast],
   );
@@ -692,7 +709,7 @@ function Shell() {
         if (breathPending) {
           const p = breathPending;
           setBreathPending(null);
-          focus.start(p.mins, p.title);
+          focus.start(p.mins, p.title, p.lockApp);
           return;
         }
         setMode("now");
@@ -912,12 +929,12 @@ function Shell() {
           onDone={() => {
             const p = breathPending;
             setBreathPending(null);
-            focus.start(p.mins, p.title);
+            focus.start(p.mins, p.title, p.lockApp);
           }}
           onSkip={() => {
             const p = breathPending;
             setBreathPending(null);
-            focus.start(p.mins, p.title);
+            focus.start(p.mins, p.title, p.lockApp);
           }}
         />
       ) : null}
@@ -1124,7 +1141,9 @@ function Shell() {
                     celebrate(
                       "limit",
                       "Limit set",
-                      `${input.label} now has a soft daily. Soft taps never close the app.`,
+                      input.mode === "hard"
+                        ? `${input.label} will pause when the hard lock hits.`
+                        : `${input.label} now has a soft daily reminder.`,
                     );
                     void systemNotify("Limit set", `${input.label} soft limit is live.`);
                   }
@@ -1142,7 +1161,10 @@ function Shell() {
                 streakDays={streaks.focusStreakDays}
                 currentApp={today.summary?.currentApp ?? null}
                 protecting={protecting}
-                onStart={(mins, title) => beginFocus(mins, title ?? protecting ?? "Focus block")}
+                onStart={(mins, title, lockApp) =>
+                  beginFocus(mins, title ?? protecting ?? "Focus block", { lockApp })
+                }
+                apps={today.summary?.byApp.map((a) => a.displayName) ?? []}
                 onStop={focus.stop}
                 onTogglePause={focus.togglePause}
                 onAddMinutes={focus.addMinutes}

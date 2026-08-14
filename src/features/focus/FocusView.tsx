@@ -25,6 +25,7 @@ export function FocusView({
   streakDays,
   currentApp,
   protecting,
+  apps = [],
   onStart,
   onStop,
   onTogglePause,
@@ -38,7 +39,8 @@ export function FocusView({
   streakDays: number;
   currentApp?: string | null;
   protecting?: string | null;
-  onStart: (mins: number, title?: string) => void;
+  apps?: string[];
+  onStart: (mins: number, title?: string, lockApp?: string | null) => void;
   onStop: (completed: boolean) => void;
   onTogglePause: () => void;
   onAddMinutes: (mins: number) => void;
@@ -47,12 +49,20 @@ export function FocusView({
   const [customMin, setCustomMin] = useState("25");
   const [title, setTitle] = useState(protecting || "Focus block");
   const [picked, setPicked] = useState<number | null>(null);
+  const [lockApp, setLockApp] = useState("");
 
   useEffect(() => {
     if (!active && protecting) setTitle(protecting);
   }, [protecting, active]);
   const previewMins = picked ?? Math.min(180, Math.max(1, Number(customMin) || 25));
   const pulling = Boolean(active && currentApp && isLikelyDistractor(currentApp));
+  const stayOptions = Array.from(
+    new Set(
+      [currentApp, ...apps]
+        .map((n) => n?.trim())
+        .filter((n): n is string => Boolean(n)),
+    ),
+  );
 
   const todayKey = (() => {
     const d = new Date();
@@ -66,7 +76,7 @@ export function FocusView({
   function startCustom(e: FormEvent) {
     e.preventDefault();
     const mins = Math.min(180, Math.max(1, Number(customMin) || 25));
-    onStart(mins, title.trim() || "Focus block");
+    onStart(mins, title.trim() || "Focus block", lockApp || null);
   }
 
   return (
@@ -77,10 +87,12 @@ export function FocusView({
           <h1>{active ? (paused ? "Paused" : "In a quiet block") : "Quiet time"}</h1>
           <p className="mode-sub">
             {active
-              ? "Stay with the ring. Pause, add time, or complete when you’re done."
+              ? active.lockApp
+                ? `Stay on ${active.lockApp}. Other browsers, chat, and entertainment are paused until this block ends.`
+                : "Stay with the ring. Pause, add time, or complete when you’re done."
               : protecting
-                ? `Protect “${protecting}” — pick how long. Nova still watches this PC.`
-                : "Protect a stretch. Recap what pulled you. Limit it while it’s fresh."}
+                ? `Protect “${protecting}” — pick how long. Optionally stay on one app; other pulls pause.`
+                : "Protect a stretch. Stay on one app and Nova pauses other pulls for that time."}
           </p>
         </div>
         <div className="focus-today-pill interactive-pill">
@@ -162,7 +174,7 @@ export function FocusView({
                   className={`focus-preset pressable ${picked === p.mins ? "picked" : ""}`}
                   onMouseEnter={() => setPicked(p.mins)}
                   onMouseLeave={() => setPicked(null)}
-                  onClick={() => onStart(p.mins, p.label)}
+                  onClick={() => onStart(p.mins, p.label, lockApp || null)}
                 >
                   <span className="focus-preset-mark" aria-hidden>
                     {p.emoji}
@@ -190,6 +202,17 @@ export function FocusView({
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Write the brief"
                 />
+              </label>
+              <label>
+                Stay on this app
+                <select value={lockApp} onChange={(e) => setLockApp(e.target.value)}>
+                  <option value="">Don’t pause other apps</option>
+                  {stayOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </label>
               <button type="submit" className="btn btn-primary pressable">
                 Start custom block

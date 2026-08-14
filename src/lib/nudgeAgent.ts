@@ -6,6 +6,7 @@ export type NudgeSnapshot = {
   limits: AppLimit[];
   prefs: SchedulePrefs;
   focusActive: boolean;
+  focusLockApp?: string | null;
   runtime: NudgeRuntime;
 };
 

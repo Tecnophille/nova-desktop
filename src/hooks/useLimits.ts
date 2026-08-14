@@ -7,6 +7,7 @@ import {
   type EnforcementMode,
   type LimitSchedule,
   type LimitTargetKind,
+  type LockScope,
 } from "../lib/storage";
 import { defaultHardMins } from "../lib/limits";
 
@@ -31,10 +32,14 @@ export function useLimits() {
       mode?: EnforcementMode;
       schedule?: LimitSchedule;
       sessionMins?: number;
+      lockScope?: LockScope;
+      untilDate?: string;
       isPro?: boolean;
     }): AddLimitResult => {
       const soft = Math.max(5, Math.round(input.softDailyMins));
       const mode = !input.isPro && input.mode === "hard" ? "soft" : (input.mode ?? "soft");
+      let lockScope = input.lockScope ?? "minutes";
+      if (mode !== "hard" || !input.isPro) lockScope = "minutes";
       const limit: AppLimit = {
         id: uid("limit"),
         kind: input.kind,
@@ -46,6 +51,8 @@ export function useLimits() {
         mode,
         enabled: true,
         schedule: input.schedule ?? "always",
+        lockScope,
+        untilDate: lockScope === "until" ? input.untilDate : undefined,
       };
 
       const same = limits.find((l) => l.kind === limit.kind && l.target === limit.target);

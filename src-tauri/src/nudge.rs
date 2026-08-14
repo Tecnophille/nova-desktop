@@ -61,6 +61,13 @@ pub struct AppLimit {
   pub enabled: bool,
   #[serde(default = "default_always")]
   pub schedule: String,
+  #[serde(default = "default_minutes")]
+  pub lock_scope: String,
+  pub until_date: Option<String>,
+}
+
+fn default_minutes() -> String {
+  "minutes".into()
 }
 
 fn default_mode() -> String {
@@ -125,6 +132,7 @@ pub struct NudgeSnapshot {
   pub limits: Vec<AppLimit>,
   pub prefs: SchedulePrefs,
   pub focus_active: bool,
+  pub focus_lock_app: Option<String>,
   pub runtime: NudgeRuntime,
 }
 
@@ -415,7 +423,17 @@ fn evaluate(
       let crossed_hard = used_mins >= hard_mins || (hard_mins == 0 && on_target);
       let focus_hard = snap.focus_active && on_target;
       let session_hard = session_limit > 0 && session_mins >= session_limit && on_target;
-      if (crossed_hard || focus_hard || session_hard) && hard_cooled && on_target {
+      let date_key = now.format("%Y-%m-%d").to_string();
+      let calendar_lock = match limit.lock_scope.as_str() {
+        "today" => true,
+        "until" => limit
+          .until_date
+          .as_deref()
+          .map(|d| date_key.as_str() <= d)
+          .unwrap_or(false),
+        _ => false,
+      };
+      if (crossed_hard || focus_hard || session_hard || calendar_lock) && hard_cooled && on_target {
         hard_hit = Some(EvaluationHit {
           limit: limit.clone(),
           kind: "hard",
@@ -433,13 +451,24 @@ fn evaluate(
           title: "Hard limit".into(),
           body: if focus_hard {
             format!(
-              "{} is gated while focus is live. We don’t close the app — this stays on top. Step away, or unlock with a reason for 15 minutes.",
+              "{} is paused while you focus elsewhere. Unlock 15 minutes with a reason, or stay off it.",
+              limit.label
+            )
+          } else if calendar_lock && limit.lock_scope == "until" {
+            format!(
+              "{} is paused until {}. Opening it again pauses it. Unlock 15 minutes with a reason.",
+              limit.label,
+              limit.until_date.as_deref().unwrap_or("your date")
+            )
+          } else if calendar_lock && limit.lock_scope == "today" {
+            format!(
+              "{} is paused for the rest of today. Opening it again pauses it. Unlock 15 minutes with a reason.",
               limit.label
             )
           } else {
             format!(
-              "You've used {} min on {} (hard limit {} min). This window stays on top. We don’t close the app — type a reason for 15 minutes, or start focus.",
-              used_mins, limit.label, hard_mins
+              "You've used {} min on {}. The app is paused. Unlock 15 minutes with a reason, or start focus.",
+              used_mins, limit.label
             )
           },
         });
@@ -585,6 +614,10 @@ fn is_sleep_silent(prefs: &SchedulePrefs, now: DateTime<Local>) -> bool {
   } else {
     mins >= start || mins < end
   }
+}
+
+pub fn schedule_allows(limit: &AppLimit, prefs: &SchedulePrefs, now: DateTime<Local>) -> bool {
+  is_limit_active_now(&limit.schedule, prefs, now)
 }
 
 fn is_limit_active_now(schedule: &str, prefs: &SchedulePrefs, now: DateTime<Local>) -> bool {

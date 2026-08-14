@@ -80,15 +80,15 @@ export function HardNudgeOverlay({
       aria-labelledby="hard-nudge-title"
     >
       <div className="nudge-card hard">
-        <p className="nudge-kicker">Hard limit · tray toast · stays on top</p>
+        <p className="nudge-kicker">Hard limit · app paused</p>
         <h2 id="hard-nudge-title">{nudge.title}</h2>
         <p>{nudge.body}</p>
         <p className="nudge-meta">
           {nudge.label} · hard {nudge.hardMins ?? "—"} min · used {nudge.usedMins} min
         </p>
         <p className="nudge-honest">
-          We don’t close the app. This window stays above it until you stay off, start focus, or
-          unlock 15 minutes.
+          The app is paused. Opening it again pauses it until you stay off, start focus, or unlock 15
+          minutes. Quit Nova to resume everything.
         </p>
         <div className="nudge-actions">
           <button type="button" className="btn btn-primary" onClick={onStayAway}>

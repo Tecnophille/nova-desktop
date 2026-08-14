@@ -32,7 +32,7 @@ export function HardOverlayApp() {
         <div className="nudge-card hard">
           <p className="nudge-kicker">Hard limit</p>
           <h2>Staying on top</h2>
-          <p>We don’t close the app. This window stays above it until you choose.</p>
+          <p>The app is paused. This window stays above it until you choose.</p>
         </div>
       </div>
     );

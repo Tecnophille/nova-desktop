@@ -1,7 +1,7 @@
 {
   "name": "nova-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Nova AI Windows desktop companion — tray agent for attention capture",
   "type": "module",
   "scripts": {

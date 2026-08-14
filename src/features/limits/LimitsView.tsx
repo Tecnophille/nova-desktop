@@ -12,6 +12,7 @@ import type {
   AppLimit,
   EnforcementMode,
   LimitSchedule,
+  LockScope,
   SchedulePrefs,
 } from "../../lib/storage";
 import { formatDuration } from "../../lib/native";
@@ -19,7 +20,7 @@ import { TeachLoop } from "../delight/TeachLoop";
 
 const MODE_LABEL: Record<EnforcementMode, string> = {
   soft: "Remind me",
-  hard: "Extra friction",
+  hard: "Pause app",
   off: "Off",
 };
 
@@ -46,6 +47,8 @@ export function LimitsView({
     softDailyMins: number;
     mode?: EnforcementMode;
     schedule?: LimitSchedule;
+    lockScope?: LockScope;
+    untilDate?: string;
   }) => AddLimitResult;
   onUpdate: (id: string, patch: Partial<AppLimit>) => void;
   onRemove: (id: string) => void;
@@ -60,6 +63,12 @@ export function LimitsView({
   const [softMins, setSoftMins] = useState("60");
   const [mode, setMode] = useState<EnforcementMode>("soft");
   const [schedule, setSchedule] = useState<LimitSchedule>("always");
+  const [lockScope, setLockScope] = useState<LockScope>("minutes");
+  const [untilDate, setUntilDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  });
   const [preview, setPreview] = useState<"soft" | "hard">("soft");
   const usage = useMemo(() => limitsForContext(limits, summary), [limits, summary]);
   const suggested = useMemo(() => suggestTodayLimits(summary, limits), [summary, limits]);
@@ -77,6 +86,8 @@ export function LimitsView({
       softDailyMins: Number(softMins) || softDailyMins,
       mode: isPro ? mode : "soft",
       schedule,
+      lockScope: isPro && mode === "hard" ? lockScope : "minutes",
+      untilDate,
     });
     if (!result.ok) {
       setFreeCap(result.existingLabel);
@@ -95,10 +106,10 @@ export function LimitsView({
       <header className="mode-head">
         <div>
           <p className="mode-kicker">Limit</p>
-          <h1>Soft taps. Hard stays on top.</h1>
+          <h1>Soft reminds. Hard pauses the app.</h1>
           <p className="mode-sub">
-            Limits keep running in the tray even if this window is closed. Soft = a Windows/macOS
-            notification. Hard = notification + overlay on top. We don’t close the app.
+            Soft = a tray toast. Hard (Pro) freezes the process until you unlock, the day ends, or
+            your date is up. Opening it again pauses it again. We still don’t uninstall anything.
           </p>
         </div>
       </header>
@@ -110,7 +121,7 @@ export function LimitsView({
           caption={
             preview === "soft"
               ? "Soft: a tray notification. App stays open. You stay in control."
-              : "Hard (Pro): tray toast + overlay on top until you type a reason or start focus."
+              : "Hard (Pro): pauses the app. Tray toast + overlay. Unlock 15 minutes with a reason."
           }
         />
         <div className="limit-compare">
@@ -136,7 +147,7 @@ export function LimitsView({
             }}
           >
             <strong>Hard {isPro ? "" : "(Pro)"}</strong>
-            <span>{isPro ? "Toast + overlay on top — we don’t close the app." : "Unlock with Pro."}</span>
+            <span>{isPro ? "Pauses the app until you unlock or the limit ends." : "Unlock with Pro."}</span>
           </button>
         </div>
       </section>
@@ -241,6 +252,24 @@ export function LimitsView({
                 <option value="evenings">Evenings only</option>
               </select>
             </label>
+            <label>
+              Hard lock
+              <select
+                value={lockScope}
+                disabled={!isPro || mode !== "hard"}
+                onChange={(e) => setLockScope(e.target.value as LockScope)}
+              >
+                <option value="minutes">After daily minutes</option>
+                <option value="today">Rest of today — can’t use the app</option>
+                <option value="until">Until a date</option>
+              </select>
+            </label>
+            {lockScope === "until" && isPro && mode === "hard" ? (
+              <label>
+                Lock ends
+                <input type="date" value={untilDate} onChange={(e) => setUntilDate(e.target.value)} />
+              </label>
+            ) : null}
           </div>
         </details>
       </section>
@@ -254,7 +283,10 @@ export function LimitsView({
         {limits.length === 0 ? (
           <div className="empty-teach">
             <TeachLoop scene="soft" size="sm" />
-            <p className="empty">None yet — tap a chip above. You’ll see a reminder, not a lock.</p>
+            <p className="empty">
+              None yet — tap a chip. Soft reminds. Hard (Pro) pauses the app until minutes, today, or
+              your date.
+            </p>
           </div>
         ) : (
           <ul className="desk-list limit-cards">
@@ -275,6 +307,10 @@ export function LimitsView({
                     <span className="muted">
                       {used}m of {l.softDailyMins}m today
                       {l.schedule !== "always" ? ` · ${l.schedule}` : ""}
+                      {l.mode === "hard" && l.lockScope === "today" ? " · paused rest of today" : ""}
+                      {l.mode === "hard" && l.lockScope === "until" && l.untilDate
+                        ? ` · paused until ${l.untilDate}`
+                        : ""}
                     </span>
                     <div className="limit-meter" aria-hidden>
                       <i style={{ width: `${pct}%` }} />
@@ -292,6 +328,33 @@ export function LimitsView({
                         </button>
                       ))}
                     </div>
+                    {l.mode === "hard" && isPro ? (
+                      <div className="desk-chips">
+                        {(
+                          [
+                            ["minutes", "After minutes"],
+                            ["today", "Rest of today"],
+                            ["until", "Until a date"],
+                          ] as const
+                        ).map(([scope, label]) => (
+                          <button
+                            key={scope}
+                            type="button"
+                            className={`chip ${(l.lockScope ?? "minutes") === scope ? "on" : ""}`}
+                            onClick={() => onUpdate(l.id, { lockScope: scope })}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                        {(l.lockScope ?? "minutes") === "until" ? (
+                          <input
+                            type="date"
+                            value={l.untilDate ?? untilDate}
+                            onChange={(e) => onUpdate(l.id, { untilDate: e.target.value })}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                   <div className="desk-list-side">
                     <button

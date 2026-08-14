@@ -31,6 +31,7 @@ export type FocusSession = {
   startedAt: string;
   endedAt: string | null;
   completed: boolean;
+  lockApp?: string | null;
 };
 
 export type Intention = {
@@ -65,6 +66,8 @@ export type SoftEscalationLevel = 0 | 1 | 2 | 3;
 export type SoftNudgeAction = "close" | "extend" | "switch" | "review" | "focus";
 export type LimitTargetKind = "app" | "category";
 
+export type LockScope = "minutes" | "today" | "until";
+
 export type AppLimit = {
   id: string;
   kind: LimitTargetKind;
@@ -76,6 +79,8 @@ export type AppLimit = {
   mode: EnforcementMode;
   enabled: boolean;
   schedule: LimitSchedule;
+  lockScope?: LockScope;
+  untilDate?: string;
 };
 
 export type ActiveNudge = {

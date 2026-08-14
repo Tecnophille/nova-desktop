@@ -1,5 +1,6 @@
 mod category;
 mod db;
+mod enforce;
 mod foreground;
 mod idle;
 mod nudge;
@@ -204,6 +205,7 @@ pub fn run() {
       let handle = app.handle().clone();
       sampler::start(handle.clone(), state.clone());
       nudge::start(handle.clone(), state.clone());
+      enforce::start(state.clone());
 
       let open_i = MenuItem::with_id(app, "open", "Open Nova", true, None::<&str>)?;
       let focus_i = MenuItem::with_id(app, "focus", "Start 25m focus", true, None::<&str>)?;
@@ -224,7 +226,10 @@ pub fn run() {
             show_main_window(app);
             let _ = app.emit("nova://tray", "focus");
           }
-          "quit" => app.exit(0),
+          "quit" => {
+            enforce::resume_all();
+            app.exit(0);
+          }
           _ => {}
         })
         .on_tray_icon_event(|tray, event| {
