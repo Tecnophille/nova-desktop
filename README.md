@@ -4,6 +4,19 @@ Windows **Attention OS** companion for [Nova AI](https://github.com/Tecnophille/
 
 Not a dashboard. One calm surface for focus, coaching, limits, and real desktop attention — Granola-depth with intentional delight.
 
+## Download (Windows)
+
+Get the installer from **[Releases](https://github.com/Tecnophille/nova-desktop/releases)**.
+
+1. Download `Nova Desktop_*_x64-setup.exe`
+2. Run the setup (current user, no admin)
+3. If SmartScreen appears: **More info** → **Run anyway** (the build is not code-signed yet)
+4. Sign in with your Nova account
+
+The app lives in the **system tray**. Closing the window keeps Watch and limits running; **Quit** from the tray icon exits.
+
+macOS / Linux installers are not shipped yet.
+
 ## Product loop
 
 1. **Sign in / create account** (same Supabase as mobile)
@@ -28,7 +41,7 @@ Not a dashboard. One calm surface for focus, coaching, limits, and real desktop 
 
 **Platform note:** Desktop hard mode is high-friction overlay + unlock — Windows cannot OS-kill other apps like Android Accessibility.
 
-## Run
+## Run from source
 
 ```bash
 cp .env.example .env   # VITE_SUPABASE_* from limen / nova-ai
@@ -36,6 +49,16 @@ npm install
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 npm run tauri:dev
 ```
+
+Build a Windows setup `.exe` locally:
+
+```bash
+npm run tauri:build
+```
+
+Installer output: `src-tauri/target/release/bundle/nsis/`
+
+GitHub Actions builds the same NSIS installer on each `v*` tag (needs repo secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
 
 Apply `docs/migrations/011_desktop_companion.sql` for Windows device + day-summary sync.  
 For desktop-buyable Pro: `docs/migrations/012_desktop_billing.sql` + [docs/billing.md](docs/billing.md).
