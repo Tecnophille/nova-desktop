@@ -58,7 +58,7 @@ npm run tauri:build
 
 Installer output: `src-tauri/target/release/bundle/nsis/`
 
-GitHub Actions builds the same NSIS installer on each `v*` tag (needs repo secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
+GitHub Actions can rebuild the NSIS installer via **Actions → Release → Run workflow** (needs repo secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
 
 Apply `docs/migrations/011_desktop_companion.sql` for Windows device + day-summary sync.  
 For desktop-buyable Pro: `docs/migrations/012_desktop_billing.sql` + [docs/billing.md](docs/billing.md).
